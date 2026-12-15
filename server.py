@@ -534,7 +534,9 @@ def resolve(s, f, accept, revision=None, *, from_chat=False):
 
 def codex_timeout(schema):
     fields = (schema or {}).get("properties", {})
-    return 900 if "flow" in fields or "findings" in fields else 240
+    return (
+        900 if "flow" in fields or "findings" in fields or "teamPlan" in fields else 240
+    )
 
 
 def ask(prompt, schema=None):
@@ -915,6 +917,7 @@ class Handler(BaseHTTPRequestHandler):
             "/app.js",
             "/canvas.js",
             "/edits.js",
+            "/helper.js",
             "/stacks.js",
             "/stacks.css",
             "/process.js",

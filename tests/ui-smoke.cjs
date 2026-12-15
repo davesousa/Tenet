@@ -106,6 +106,90 @@ http.serve_forever()
     await action("agent:1");
     await action("teamExpand");
     await page.fill("#roleNotes", "Review checkout before launch.");
+    assert.match(await page.innerText(".teamSave"), /Draft saved in browser/);
+    const beforeHelper = await snapshot();
+    const worker = beforeHelper.find((a) => a.parent === "1");
+    let teamRequest;
+    await page.route("**/api", async (route) => {
+      const req = route.request().postDataJSON();
+      if (req.action !== "startChat") return route.continue();
+      teamRequest = req.visibleTeam;
+      const teamPlan =
+        req.visibleTeam.mode === "build"
+          ? {
+              updates: {},
+              additions: [
+                {
+                  id: "added",
+                  parent: "1",
+                  name: "Research lead",
+                  prompt: "Interview users",
+                  model: "Inherit",
+                  thinking: "Inherit",
+                  harness: "Inherit",
+                  color: 2,
+                },
+              ],
+            }
+          : {
+              updates: { [worker.id]: "Check checkout flows." },
+              additions: [],
+            };
+      return route.fulfill({
+        json: {
+          state: "ready",
+          result: {
+            answer: "Ready for review",
+            recommendation: "advice",
+            teamPlan,
+          },
+        },
+      });
+    });
+    await action("teamHelper");
+    assert.equal(await page.inputValue("[name=leadId]"), "1");
+    await submit();
+    await title("Review team draft");
+    assert.equal(teamRequest.mode, "align");
+    assert.deepEqual(teamRequest.team, beforeHelper);
+    await page.selectOption(".workerReview [name=provider]", "Codex CLI");
+    await page.fill(
+      ".workerReview textarea",
+      "Review checkout keyboard navigation.",
+    );
+    await submit();
+    await closed();
+    const updated = (await snapshot()).find((a) => a.id === worker.id);
+    assert.equal(updated.harness, "Codex CLI");
+    assert.equal(updated.prompt, "Review checkout keyboard navigation.");
+    await action("editUndo");
+    assert.deepEqual(await snapshot(), beforeHelper);
+    await action("agent:1");
+    await action("teamHelper");
+    await page.selectOption("[name=mode]", "build");
+    await page.fill("[name=goal]", "Research checkout");
+    await submit();
+    await title("Review team draft");
+    await submit();
+    await closed();
+    assert.equal((await snapshot()).at(-1).name, "Research lead");
+    await action("editUndo");
+    await action("agent:1");
+    await action("ask");
+    await page.fill(".conversation textarea", "Align my workers");
+    await action("sendAI");
+    await action("reviewTeamPlan");
+    assert.equal(teamRequest.selectedId, "1");
+    assert.deepEqual(teamRequest.team, beforeHelper);
+    await submit();
+    await closed();
+    assert.equal(
+      (await snapshot()).find((a) => a.id === worker.id).prompt,
+      "Check checkout flows.",
+    );
+    await action("editUndo");
+    await page.unroute("**/api");
+    await action("agent:1");
     await page.keyboard.press("Escape");
     await action("page:Changes");
     await action("resumeTeam:main");

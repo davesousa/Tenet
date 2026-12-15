@@ -129,6 +129,74 @@ class StudioTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "attachment"):
             review.chat(self.s, {}, dict(data, file="outside"), fake)
 
+    def test_chat_sees_preview_and_protects_lead(self):
+        ctx = dict(
+            name="Design",
+            active=False,
+            draft=True,
+            mode="align",
+            leadId="a",
+            team=[
+                dict(
+                    id="a", parent="", name="Lead", prompt="Custom draft instructions"
+                ),
+                dict(id="b", parent="a", name="Designer", prompt=""),
+            ],
+        )
+        plan = dict(updates=[dict(id="b", prompt="Design the checkout")], additions=[])
+
+        def answer(prompt, schema):
+            self.assertIn("Custom draft instructions", prompt)
+            self.assertIn("teamPlan", schema["required"])
+            return json.dumps(
+                dict(
+                    teamPlan=plan,
+                    file="",
+                    line=0,
+                    answer="Proposed",
+                    recommendation="advice",
+                )
+            )
+
+        result = review.chat(
+            self.s, {}, dict(question="Write instructions", visibleTeam=ctx), answer
+        )
+        self.assertEqual(result["teamPlan"]["updates"], {"b": "Design the checkout"})
+        self.assertEqual(ctx["team"][1]["prompt"], "")
+        for roles in [[], ["a"], ["a", "b"], ["b", "b"], ["unknown"]]:
+            with self.assertRaises(ValueError):
+                review.team_proposal(
+                    ctx,
+                    dict(
+                        updates=[dict(id=k, prompt="Change") for k in roles],
+                        additions=[],
+                    ),
+                )
+
+    def test_build_team_assigns_safe_ids_and_inherits_models(self):
+        ctx = dict(
+            mode="build",
+            leadId="a",
+            team=[
+                dict(id="a", parent="", name="Lead"),
+                dict(id="b", parent="a", name="Pool", multi=True),
+            ],
+        )
+        plan = dict(
+            updates=[],
+            additions=[
+                dict(id="new", name="UX", parent="a", prompt="Plan"),
+                dict(id="child", name="Research", parent="new", prompt="Study"),
+            ],
+        )
+        lead, worker = review.team_proposal(ctx, plan)["additions"]
+        self.assertEqual(worker["parent"], lead["id"])
+        self.assertEqual(worker["model"], "Inherit")
+        for invalid in ["child", "b", "missing"]:
+            plan["additions"][0]["parent"] = invalid
+            with self.assertRaises(ValueError):
+                review.team_proposal(ctx, plan)
+
     def test_rule_audit_scoped_context_and_invalid_proposals(self):
         path = Path(self.s["path"]) / server.RULES
         original = path.read_bytes()

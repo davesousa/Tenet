@@ -100,6 +100,7 @@ function recordEdit(input) {
   if (sameTeamData(next, timeline.current)) return historyControls();
   appendSnapshot(timeline, next, input);
   saveTimeline();
+  scheduleDraftToast();
 }
 function appendSnapshot(history, next, input) {
   const now = performance.now();

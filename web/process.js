@@ -77,7 +77,7 @@ function reviewFlowBar() {
     (flowDraft
       ? btn("flowDiscard", "", "trash-2", "flat", "Discard process draft") +
         '<span class="flowDraftStatus" role="status">' +
-        (flowSaved ? "Draft in this browser" : "Unsaved · storage full") +
+        (flowSaved ? "Draft saved in browser" : "Unsaved · storage full") +
         "</span>" +
         (priorChart
           ? btn(

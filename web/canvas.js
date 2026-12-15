@@ -90,9 +90,10 @@ function team() {
     ${btn("minus", "", "zoom-out", "", "Zoom out")}
     <button type="button" data-act="reset" id="pct" title="Reset zoom"></button>
     ${btn("plus", "", "zoom-in", "", "Zoom in")}
-    ${btn("add", "", "plus", "", "Add role")}</div>`
+    ${btn("add", "", "plus", "", "Add role")}${teamSaveBadge()}</div>`
       : `<div class="teamListHead"><h2>Team</h2><span id="teamCount">${roleCount(currentTeam())}</span><div class="spacer"></div>${historyButtons()}${btn("teamMap", "Map", "network")}${btn("add", "Add role", "plus", "primary")}</div><div id="teamRows">${teamRows()}</div>`;
   return `<div class="teamSpace ${view === "List" ? "listSpace" : ""} ${handMode ? "panMode" : ""}">${bar}
+    ${view === "List" ? teamSaveBadge() : ""}
     <div id="teamEdits" class="teamDock">${editBar()}</div>
     ${outdated ? `<div class="teamConflict teamDock">Saved team changed. ${btn("teamConflict", "Review old draft")}</div>` : ""}
   </div>`;
@@ -120,6 +121,7 @@ function updateTeam(input) {
   recordEdit(input);
   const wasDirty = !!$("#teamEdits .primary");
   const saved = checkpointTeam();
+  showTeamSave(saved);
   $("#teamEdits").innerHTML =
     editBar() +
     (saved ? "" : '<strong role="alert">Draft only in memory</strong>');
@@ -695,53 +697,7 @@ function openEditor(id, parent, drop) {
   form.querySelector(".roleJump select").onchange = (e) =>
     openEditor(e.target.value);
   function setup() {
-    const names = Object.keys(models);
-    const custom = !inherit(a) && !names.includes(a.harness);
-    const options = models[a.harness] || [];
-    const match = options.find((m) => m.id === a.model);
-    const manual = !match && a.model !== "Default";
-    const levels = [...(match?.levels || [])];
-    if (
-      a.thinking &&
-      a.thinking !== "Default" &&
-      !levels.some((o) => o[0] === a.thinking) &&
-      !inherit(a)
-    )
-      levels.push([a.thinking, a.thinking]);
-    $("#setup").innerHTML =
-      select(
-        "provider",
-        inherit(a) ? "Model" : "Harness",
-        [
-          ["Inherit", "Inherit"],
-          ...names.map((n) => [n, n]),
-          ["manual", "Enter manually…"],
-        ],
-        custom ? "manual" : a.harness,
-      ) +
-      (inherit(a)
-        ? ""
-        : (custom ? field("harness", "Custom harness", a.harness) : "") +
-          select(
-            "choice",
-            "Model",
-            [
-              ["Default", "Harness default"],
-              ...options.map((m) => [m.id, m.label]),
-              ["manual", "Enter manually…"],
-            ],
-            manual ? "manual" : a.model,
-          ) +
-          (manual ? field("model", "Custom model ID", a.model) : "") +
-          select(
-            "thinking",
-            "Thinking",
-            [["Default", "Harness default"], ...levels],
-            a.thinking || "Default",
-          ) +
-          (!a.parent
-            ? "<p>Launch preference only. An active chat keeps its settings.</p>"
-            : ""));
+    $("#setup").innerHTML = modelControls(a);
   }
   function refresh(input) {
     form.querySelector("[data-act^='child:']").hidden = !!a.multi;
@@ -779,14 +735,7 @@ function openEditor(id, parent, drop) {
   form.onchange = (e) => {
     const k = e.target.name,
       v = e.target.value;
-    if (k === "provider") {
-      a.harness = v === "manual" ? "" : v;
-      a.model = v === "Inherit" ? "Inherit" : v === "manual" ? "" : "Default";
-      a.thinking = inherit(a) ? "Inherit" : "Default";
-    } else if (k === "choice") {
-      a.model = v === "manual" ? "" : v;
-      a.thinking = "Default";
-    } else return;
+    if (!changeModel(a, k, v)) return;
     setup();
     refresh();
     form.elements[k]?.focus();
@@ -885,4 +834,67 @@ async function improve() {
   }
   showSuggestion(a);
   if (selected === a.id) $("#suggestion")?.scrollIntoView({ block: "nearest" });
+}
+
+function modelControls(a) {
+  const names = Object.keys(models);
+  const custom = !inherit(a) && !names.includes(a.harness);
+  const options = models[a.harness] || [];
+  const match = options.find((m) => m.id === a.model);
+  const manual = !match && a.model !== "Default";
+  const levels = [...(match?.levels || [])];
+  if (
+    a.thinking &&
+    a.thinking !== "Default" &&
+    !levels.some((o) => o[0] === a.thinking) &&
+    !inherit(a)
+  )
+    levels.push([a.thinking, a.thinking]);
+  return (
+    select(
+      "provider",
+      inherit(a) ? "Model" : "Harness",
+      [
+        ["Inherit", "Inherit"],
+        ...names.map((n) => [n, n]),
+        ["manual", "Enter manually…"],
+      ],
+      custom ? "manual" : a.harness,
+    ) +
+    (inherit(a)
+      ? ""
+      : (custom ? field("harness", "Custom harness", a.harness) : "") +
+        select(
+          "choice",
+          "Model",
+          [
+            ["Default", "Harness default"],
+            ...options.map((m) => [m.id, m.label]),
+            ["manual", "Enter manually…"],
+          ],
+          manual ? "manual" : a.model,
+        ) +
+        (manual ? field("model", "Custom model ID", a.model) : "") +
+        select(
+          "thinking",
+          "Thinking",
+          [["Default", "Harness default"], ...levels],
+          a.thinking || "Default",
+        ) +
+        (!a.parent
+          ? "<p>Launch preference only. An active chat keeps its settings.</p>"
+          : ""))
+  );
+}
+
+function changeModel(a, k, v) {
+  if (k === "provider") {
+    a.harness = v === "manual" ? "" : v;
+    a.model = v === "Inherit" ? "Inherit" : v === "manual" ? "" : "Default";
+    a.thinking = inherit(a) ? "Inherit" : "Default";
+  } else if (k === "choice") {
+    a.model = v === "manual" ? "" : v;
+    a.thinking = "Default";
+  } else return false;
+  return true;
 }

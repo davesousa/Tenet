@@ -50,10 +50,14 @@ The browser saves one import draft, including selections, local paths, context a
 - New roots inherit the active chat settings. New workers inherit the immediate parent chat’s actual harness, model and thinking level. Explicit root preferences only describe a planned launch. Tenet neither launches nor switches T3 sessions.
 - At page load the server reads model identifiers, display names and thinking choices from local T3 provider caches. A bundled catalog is available when local caches are absent. OpenCode is restricted to Vercel DeepSeek Pareto and Meta Muse Ember suggestions. Manual entry remains available. Catalog listings do not guarantee account access.
 - **Improve with AI** sends the role name, notes, parent and direct report names to Codex. Review the draft, use or dismiss it, and save the team to publish the prompt to the team file.
+- **Team Helper** starts with the visible stack. Select a lead and choose **Write instructions for direct reports** to match its format while preserving the lead and reporting lines. Choose **Build or expand this team** to add roles for a goal. Read or edit the proposed prompts and choose each worker’s harness, model and thinking level. **Apply to team draft** updates the canvas in one undoable action. **Review changes** saves the stack after confirmation. A preview stack stays inactive until you activate it.
+- **Draft saved in browser** means the edits are stored locally in this browser. Saving an active team updates project files. Saving an inactive stack updates its saved configuration only.
 
 ## Ask AI and rule audits
 
 Ask AI opens a browser-local conversation per project. Press Enter to send, Shift+Enter for a new line. Attach an optional tracked document, or open chat from Files or Review. Reopen Ask AI to resume a pending response. Clear chat removes the local conversation.
+
+On Team, Ask AI and Team Helper also send the visible stack, selected role, reporting lines, model settings and unsaved instructions to Codex. The context label shows which stack is included. Ask for a team change and choose **Review team draft** to see the proposed instructions and model settings. If the stack changes before you apply a proposal, request a fresh one.
 
 Tenet sends the question, project filenames, recent conversation, excerpts of current documents (up to 120,000 numbered characters), pending differences (up to 18,000 characters) and recent activity (up to 8,000 characters) to Codex. Attachments receive priority. Long references may be excerpted and keyword matches may miss relevant files. Review citations and distinguish pending edits from approved rules.
 

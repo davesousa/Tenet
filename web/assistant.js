@@ -44,6 +44,7 @@ function ask(file, audit) {
   }
   function display(launch = false) {
     const last = chat.history.at(-1);
+    const ctx = audit ? null : chat.job ? chat.context : visibleTeam();
     modal(
       audit ? "Resolve finding" : "Ask AI",
       (audit
@@ -57,7 +58,15 @@ function ask(file, audit) {
         : "") +
         '<div class="conversation"><small>' +
         esc(s.p.name) +
-        ' · GPT-6.3 Astra High</small><div class="chatStorage warn" role="status"></div><div class="messages" role="log" aria-label="Project conversation">' +
+        " · GPT-6.3 Astra High</small>" +
+        (ctx
+          ? '<div class="teamContext"><small>Includes team instructions · ' +
+            esc(teamLabel(ctx)) +
+            "</small>" +
+            btn("teamHelper", "Team Helper", "users", "flat") +
+            "</div>"
+          : "") +
+        '<div class="chatStorage warn" role="status"></div><div class="messages" role="log" aria-label="Project conversation">' +
         (!audit && !chat.history.length && !chat.job
           ? '<div class="chatStart">' +
             icon("sparkles") +
@@ -94,22 +103,30 @@ function ask(file, audit) {
           : "") +
         (chat.error ? '<p class="warn">' + esc(chat.error) + "</p>" : "") +
         "</div>" +
-        (last?.savedVersion
-          ? '<p class="chatOutcome">Saved ' +
-            esc(last.review.file) +
-            " · Version " +
-            last.savedVersion +
-            "</p>"
-          : last?.review && last.review.rev === s.rev && !chat.job
-            ? btn(
-                "reviewChat",
-                "Review proposed change · " + last.review.file,
-                "file-diff",
-                "ask",
-              )
-            : last?.review && !chat.job
-              ? '<p class="warn">The project changed. Ask again for a current proposal.</p>'
-              : "") +
+        (last?.teamPlan && !chat.job
+          ? last.applied
+            ? '<p class="chatOutcome">Applied to the team draft · Review changes on the canvas to save.</p>'
+            : teamMatches(last.context)
+              ? btn("reviewTeamPlan", "Review team draft", "users", "ask")
+              : '<p class="warn">Proposal for ' +
+                esc(last.context.name) +
+                ". Open the matching stack or request an updated draft.</p>"
+          : last?.savedVersion
+            ? '<p class="chatOutcome">Saved ' +
+              esc(last.review.file) +
+              " · Version " +
+              last.savedVersion +
+              "</p>"
+            : last?.review && last.review.rev === s.rev && !chat.job
+              ? btn(
+                  "reviewChat",
+                  "Review proposed change · " + last.review.file,
+                  "file-diff",
+                  "ask",
+                )
+              : last?.review && !chat.job
+                ? '<p class="warn">The project changed. Ask again for a current proposal.</p>'
+                : "") +
         '<div class="chatTools"><label>' +
         icon("paperclip") +
         '<select aria-label="Optional document">' +
@@ -165,6 +182,7 @@ function ask(file, audit) {
         {
           job: chat.job,
           finding,
+          visibleTeam: chat.context,
           file: chat.file,
           question: chat.question,
           history: chat.history
@@ -184,17 +202,33 @@ function ask(file, audit) {
               question: chat.question,
               file: chat.file,
               answer: r.answer,
+              ...(chat.context && hasTeamPlan(r.teamPlan)
+                ? { teamPlan: r.teamPlan, context: chat.context }
+                : {}),
               followup: r.question,
               review: r.recommendation === "advice" ? null : r,
             });
             chat.question = "";
             chat.error = "";
           } else chat.error = state.message;
+          delete chat.context;
           display();
         },
       );
     }
     input.focus();
+    const planButton = box.querySelector("[data-act=reviewTeamPlan]");
+    if (planButton)
+      planButton.onclick = () =>
+        reviewHelper(
+          last.context,
+          last,
+          () => display(),
+          () => {
+            last.applied = true;
+            persist();
+          },
+        );
     input.oninput = () => {
       chat.question = input.value;
       persist();
@@ -243,6 +277,7 @@ function ask(file, audit) {
       chat.question = input.value.trim();
       chat.file = pick.value;
       chat.job = crypto.randomUUID();
+      if (!audit) chat.context = visibleTeam();
       chat.error = "";
       display(true);
     }

@@ -36,7 +36,7 @@ function checkpointProcess() {
   const status = $(".flowDraftStatus");
   if (status)
     status.textContent = flowSaved
-      ? "Draft in this browser"
+      ? "Draft saved in browser"
       : "Unsaved · storage full";
   return flowSaved;
 }

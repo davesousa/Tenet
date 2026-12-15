@@ -117,11 +117,13 @@ function avatar(a) {
   );
   return `<span class="avatar" style="--color:${colors[a.color]}"><svg viewBox="0 0 13 9" fill="currentColor"><path d="${d}"/></svg></span>`;
 }
-function toast(t) {
+function toast(t, saved = false) {
   clearTimeout(timer);
-  $("#toast").textContent = t;
-  $("#toast").className = "show";
-  timer = setTimeout(() => ($("#toast").className = ""), 4200);
+  clearTimeout(draftToastTimer);
+  const badge = $("#toast");
+  badge.textContent = t;
+  badge.className = saved ? "show savedToast" : "show";
+  timer = setTimeout(() => (badge.className = ""), saved ? 1900 : 4200);
 }
 async function api(action, data = {}) {
   const res = await fetch("/api", {
@@ -272,6 +274,9 @@ function draw() {
         ? ""
         : `<strong>${label}</strong><span class="bar"></span><small>Revision ${s.rev}</small>`) +
     "</div>" +
+    (page === "Team"
+      ? btn("teamHelper", "Team Helper", "users", "helperButton")
+      : "") +
     themeButton() +
     '<span class="bar"></span>' +
     btn("ask", "Ask AI", "sparkles", "ask", "Ask AI");
@@ -590,6 +595,7 @@ async function act(action) {
     if (page === "Process") resumeCreator();
     return;
   }
+  if (key === "teamHelper") return teamHelper();
   if (key.startsWith("team")) return teamAction(key, id);
   if (key === "editUndo" || key === "editRedo")
     return travelEdits(key === "editRedo");
