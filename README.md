@@ -35,7 +35,7 @@ The **Atlas** sample opens on first launch. Explore the maps, edit instructions 
 
 ## Catch rule creep
 
-Open **Atlas → Changes**. A sample edit has turned one checkout review into a project-wide requirement.
+Open **Atlas → Review**. A sample edit has turned one checkout review into a project-wide requirement.
 
 ```diff
 - Always request design approval for every change.
@@ -47,6 +47,8 @@ Choose **Edit before accepting** to narrow the rule yourself. Or **Ask AI** to e
 ![Tenet flagging a possible scope expansion in the sample rules file](docs/images/changes.png)
 
 ## Match the team to the task
+
+Select a role to edit it on the canvas. Collapse the sidebar for more room. Switch between light and dark with the sun or moon in the toolbar. **Review** keeps drafts separate from edits already on disk. Open a draft to preview the affected files before saving.
 
 | Team stack | Use it for |
 | --- | --- |
@@ -106,6 +108,6 @@ The documents remain usable when Tenet is closed. [Explore the workflow and stor
 
 ## Contributing
 
-Run `python -m unittest -v` from the repository root. [Open an issue](https://github.com/davesousa/Tenet/issues) with a minimal example using fictional project data, or send a pull request with a focused change and tests.
+Run `python -m unittest -v` from the repository root. For an optional browser test, run `node tests/ui-smoke.cjs` with Playwright and Chromium installed. Set `TENET_BROWSER=chrome` to use local Chrome. [Open an issue](https://github.com/davesousa/Tenet/issues) with a minimal example using fictional project data, or send a pull request with a focused change and tests.
 
 [MIT](LICENSE) · Bundled assets retain their own licenses for [Inter](web/inter-license.txt), [Lucide](web/lucide-license.txt) and [markdown-it](web/markdown-license.txt).

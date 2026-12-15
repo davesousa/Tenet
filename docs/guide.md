@@ -4,16 +4,22 @@
 
 ## First experiment
 
-1. Open Atlas → Changes. The sample deliberately turns a one-time design review into a blanket approval gate.
+1. Open Atlas → Review. The sample deliberately turns a one-time design review into a blanket approval gate.
 2. Choose **Ask AI** on the pending change. Ask for a recommendation. Try adding “Only the checkout screen needs one review before launch” and choose **Revise with Codex**. Inspect the final file and approve the wording you want.
-3. Check Rules, Documents and Activity. The broader proposal should survive only in the history. Try editing an agent's model and verify the team file.
+3. Check Rules, Files and History. The broader proposal should survive only in the history. Try editing an agent's model and verify the team file.
 4. Use the project selector to create a separate Lean project. Review the starter rules, role prompts and brief before copying Handoff into a fresh session.
 
 Compare two similar tasks with and without this setup. Count wrong assignments, unnecessary approval stops, corrections and minutes spent managing the project. Keep a feature only if the time it saves justifies its upkeep.
 
+## Workspace
+
+Use the arrow beside Tenet to collapse the sidebar. The sun or moon switches between light and dark. Both settings stay in this browser. On narrow screens, open the menu for project navigation.
+
+**Review** lists external edits already on disk separately from browser drafts, pending chat proposals and selected audit edits. Open an item to review it in context. Check the file preview carefully. Approving an external edit covers the entire file. **History** shows recorded revisions and comparisons. Clearing browser storage removes local drafts, chat and audit selections.
+
 ## Team stacks
 
-Use New stack on the Team map. Start with Solo, Token efficiency, All out, a duplicate or a library copy. Click the current stack name to open, rename, duplicate or remove stacks. The active stack cannot be deleted. Preview stacks stay out of generated files. Save team on the active stack updates its documentation immediately.
+Open the stack name in the Team toolbar and choose New stack. Start with Solo, Token efficiency, All out, a duplicate or a library copy. Click the current stack name to open, rename, duplicate or remove stacks. The active stack cannot be deleted. Preview stacks stay out of generated files. Save team on the active stack updates its documentation immediately.
 
 Activate shows the proposed changes to the entry point, team guide and handoff. The process, rules and running sessions keep their current settings. Resolve any conflicting restrictions or owner assignments. Existing projects keep their team and files until edited. Team snapshots are included in document versions. Save to library creates an independent, favorited template in .stacks.json under the local storage root. Reuse copies its role prompts and settings. Changes to one copy do not propagate. Layout is browser-local per project and stack.
 
@@ -30,16 +36,16 @@ The browser saves one import draft, including selections, local paths, context a
 
 ## Editing a team
 
-- Click a card to open the side panel. Click its **+** to add a worker or drag **+** onto empty space. Drag **+** onto an existing worker to change its parent. A loop is rejected.
+- Click a card to open its floating editor. Expand Instructions for longer prompts. Click its **+** to add a worker or drag **+** onto empty space. Drag **+** onto an existing worker to change its parent. A loop is rejected.
 - Drag the card itself to reposition it. Positions are saved locally in this browser per project. Scroll to zoom, drag the background to pan, and use Auto-arrange to reset the layout.
-- Switch nodes without closing the panel. **Save team** writes all staged agent changes together. Closing the editor can discard them. Reloading loses unsaved drafts.
+- If the editor covers another role, use the portrait menu or Alt+Up/Down to switch roles. Escape closes the editor. Resume drafts from **Review** in the same browser. Choose **Review changes** to compare role settings and file edits, then **Save team** to write the active team.
 - New roots inherit the active chat settings. New workers inherit the immediate parent chat’s actual harness, model and thinking level. Explicit root preferences only describe a planned launch. Tenet neither launches nor switches T3 sessions.
 - At page load the server reads model identifiers, display names and thinking choices from local T3 provider caches. A bundled catalog is available when local caches are absent. OpenCode is restricted to Vercel DeepSeek Pareto and Meta Muse Ember suggestions. Manual entry remains available. Catalog listings do not guarantee account access.
 - **Improve with AI** sends the role name, notes, parent and direct report names to Codex. Review the draft, use or dismiss it, and save the team to publish the prompt to the team file.
 
 ## Ask AI and rule audits
 
-Ask AI opens a browser-local conversation per project. Press Enter to send, Shift+Enter for a new line. Attach an optional tracked document, or open chat from Documents or Changes. Reopen Ask AI to resume a pending response. Clear chat removes the local conversation.
+Ask AI opens a browser-local conversation per project. Press Enter to send, Shift+Enter for a new line. Attach an optional tracked document, or open chat from Files or Review. Reopen Ask AI to resume a pending response. Clear chat removes the local conversation.
 
 Tenet sends the question, project filenames, recent conversation, excerpts of current documents (up to 120,000 numbered characters), pending differences (up to 18,000 characters) and recent activity (up to 8,000 characters) to Codex. Attachments receive priority. Long references may be excerpted and keyword matches may miss relevant files. Review citations and distinguish pending edits from approved rules.
 
@@ -68,8 +74,8 @@ By default each project gets its own new folder under `~/TenetProjects`. Set TEN
 ## What oversight means here
 
 - Scans the selected project when opened, every five seconds while visible without a dialog, and before an update. Reads UTF-8 Markdown up to 1 MB per file. Skips .git, node_modules, .venv, dist and build. Designed for small projects.
-- External edits are already visible to agents on disk until reviewed. Changes shows observed differences against the approved snapshot. It can miss intermediate saves. Observation time and file content cannot establish the author, intent or exact edit time.
-- Restore replaces a file with approved text. Generated routing and team files are edited via their sources. New Markdown files can be tracked. Activity contains local diffs, including rejected text. Treat it as sensitive, editable local data. Avoid concurrent writes during a save. There is no multi-file transaction or enforcement layer.
+- External edits are already visible to agents on disk until reviewed. Review shows observed differences against the approved snapshot. It can miss intermediate saves. Observation time and file content cannot establish the author, intent or exact edit time.
+- Restore replaces a file with approved text. Generated routing and team files are edited via their sources. New Markdown files can be tracked. History contains local diffs, including rejected text. Treat it as sensitive, editable local data. Avoid concurrent writes during a save. There is no multi-file transaction or enforcement layer.
 - The rule audit searches for broad language, repetition and possible directives elsewhere. It can miss paraphrases and flag harmless text. No access to T3 transcripts, no live agent execution, no MCP requirement.
 - Optional Codex actions use the installed signed-in CLI in ephemeral read-only mode. Draft sends form data. See [Ask AI and rule audits](#ask-ai-and-rule-audits) for chat and audit context. These actions use the configured provider and may consume account usage. Keep private material out of those requests. No AI request runs during ordinary local edits.
 
@@ -81,15 +87,15 @@ Run `python -m unittest -v`. Tests use temporary folders. Browser checks covered
 
 The process selector lists the default workflow and any specialists. Viewing a chart does not activate it for every request. Each named workflow has an intent, trigger, skip condition and handoff in the same docs/PROCESS.md. The first is the fallback. Tell agents which specialist to use through those fields. Tenet does not execute work or automatically enforce routing.
 
-Use New process or Rebuild with AI. Set priorities with the presets, sliders or your own wording. The interview receives the six approved documents, intent, recent answers and any draft chart. Continue the interview for one question at a time or generate when ready. Review assumptions in Creator notes, adjust the chart or ask for revisions. Review changes shows the exact file diff. Only Save process publishes it.
+Use New process or Rebuild. Set priorities with the presets, sliders or your own wording. The interview receives the six approved documents, intent, recent answers and any draft chart. Continue the interview for one question at a time or generate when ready. Review assumptions in Creator notes, adjust the chart or ask for revisions. Review changes shows the exact file diff. Only Save process publishes it.
 
-AI interviews and their charts are saved in this browser per project. Resume from Process after refreshing. If the approved revision changed, copy useful answers and start a fresh interview. Manual-only drafts are temporary. The process selector can save a named template locally for other projects. Reusing the same name replaces that template. Review owner names and project-specific wording when copying.
+AI interviews and their charts are saved in this browser per project. Resume from Process after refreshing. If the approved revision changed, copy useful answers and start a fresh interview. Manual edits also use a browser draft. Resume it from Review before starting another workflow. The process selector can save a named template locally for other projects. Reusing the same name replaces that template. Review owner names and project-specific wording when copying.
 
 ## Process map and audit
 
-Process opens the approved workflow as an editable chart. Add a step with +, add a branch, or connect to another step. Conditions belong on outgoing paths. Dragging a card changes browser layout only. Branch edits are drafts until Review changes → Save process. Navigation and reload can discard unsaved process edits.
+Process opens the approved workflow as an editable chart. Add a step with +, add a branch, or connect to another step. Conditions belong on outgoing paths. Dragging a card changes browser layout only. Branch edits are drafts until Review changes → Save process. Check that the draft is saved in this browser before leaving.
 
-A local check flags unreachable steps, paths with no finish, missing branch labels, unmatched owners, absolute requirements, and possible references to obsolete instructions. Audit process sends the current draft or approved process, the other five managed files, optional selected references and your feedback to Codex. The report and proposed chart are suggestions. Preview replaces the unsaved draft. Saving updates the managed process only. Review reported conflicts in other documents separately. Freeform Markdown stays together as one node if the parser cannot map it losslessly. Run an audit to propose a more useful structure.
+A local check flags unreachable steps, paths with no finish, missing branch labels, unmatched owners, absolute requirements, and possible references to obsolete instructions. Audit sends the current draft or approved process, the other five managed files, optional selected references and your feedback to Codex. The report and proposed chart are suggestions. Preview replaces the unsaved draft. Saving updates the managed process only. Review reported conflicts in other documents separately. Freeform Markdown stays together as one node if the parser cannot map it losslessly. Run an audit to propose a more useful structure.
 
 ## Importing an existing project
 
@@ -113,4 +119,4 @@ Review shows the six generated files and any revised retained references. Only e
 
 ## Version history
 
-Activity → Document versions shows snapshots beginning when this version first opens the project. Compare a version and restore it as a new revision. Resolve external changes first. Snapshots live in .versions beside .state. Restore covers the six managed documents and team, rule and process settings. It excludes code, reference documents, the archive and browser layout. This is not a Git backup.
+History lists recorded changes. Expand a revision and choose Compare version when a snapshot is available. Compare a version and restore it as a new revision. Resolve external changes first. Snapshots live in .versions beside .state. Restore covers the six managed documents and team, rule and process settings. It excludes code, reference documents, the archive and browser layout. This is not a Git backup.
