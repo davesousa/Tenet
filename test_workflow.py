@@ -1,0 +1,167 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+import server, workflow
+
+
+class WorkflowTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.enterContext(patch.object(server, "ROOT", self.base / "projects"))
+        self.src = self.base / "Existing"
+        self.src.mkdir()
+        (self.src / "AGENTS.md").write_bytes(b"No delegation.\r\n")
+        (self.src / "README.md").write_bytes(b"Test app\r\n")
+        (self.src / "main.py").write_bytes(b"# keep\n")
+        (self.src / "legacy").mkdir()
+        (self.src / "legacy/OLD.md").write_bytes(b"Requires mandatory review.")
+        self.inv = server.api(dict(action="inspect", path=str(self.src)))
+        self.params = dict(
+            path=str(self.src),
+            name="Imported",
+            digest=self.inv["digest"],
+            modes={r["file"]: r["mode"] for r in self.inv["docs"]},
+        )
+        self.p = server.api(dict(action="prepare", **self.params))["p"]
+        self.preview = server.api(dict(action="preview", p=self.p))
+
+    def finish(self):
+        return server.api(
+            dict(action="import", p=self.p, preview=self.preview, **self.params)
+        )
+
+    def test_import_preserves_bytes_and_excludes_archived_instructions(self):
+        result = self.finish()
+        folder = Path(result["path"])
+        self.assertEqual(result["pending"], {})
+        self.assertNotIn("legacy/OLD.md", result["docs"])
+        self.assertEqual((folder / "main.py").read_bytes(), b"# keep\n")
+        for f in self.params["modes"]:
+            self.assertEqual(
+                (folder / workflow.ARCHIVE / "originals" / f).read_bytes(),
+                (self.src / f).read_bytes(),
+            )
+        self.assertEqual((self.src / "AGENTS.md").read_bytes(), b"No delegation.\r\n")
+        self.assertEqual(result["docs"]["README.md"], "Test app\n")
+        self.assertTrue(
+            any(i["kind"] == "Possible conflict" for i in self.inv["issues"])
+        )
+
+    def test_import_checks_source_and_preview(self):
+        self.preview["AGENTS.md"] = "old"
+        with self.assertRaisesRegex(ValueError, "Review"):
+            self.finish()
+        (self.src / "README.md").write_bytes(b"updated")
+        with self.assertRaisesRegex(ValueError, "Source changed"):
+            self.finish()
+        self.assertFalse(server.ROOT.exists())
+
+    def test_versions_and_impact(self):
+        result = self.finish()
+        flow = result["flow"]
+        flow[1]["owner"] = "Missing owner"
+        flow[1]["detail"] = "Always use legacy/OLD.md"
+        base = dict(id=result["id"], rev=result["rev"], flow=flow)
+        r = server.api(dict(action="flowCheck", **base))
+        self.assertEqual(
+            {f["kind"] for f in r["issues"]},
+            {"Archived source", "Scope check", "Unassigned role"},
+        )
+        with self.assertRaises(ValueError):
+            server.api(dict(action="flow", preview="different", **base))
+        saved = server.api(dict(action="flow", preview=r["proposed"], **base))
+        params = dict(id=result["id"], rev=saved["rev"], version=1)
+        diff = server.api(dict(action="compare", **params))
+        self.assertIn(server.PROCESS, diff["changes"])
+        old = server.api(dict(action="rollback", **params))
+        self.assertEqual(old["docs"], result["docs"])
+        self.assertEqual(old["versions"], [3, 2, 1])
+        self.assertEqual((Path(old["path"]) / "main.py").read_bytes(), b"# keep\n")
+
+    def test_invalid_connection(self):
+        self.p["flow"][0]["routes"][0]["to"] = 999
+        with self.assertRaises(ValueError):
+            workflow.process_text(self.p["flow"])
+
+    def test_selected_sources_only(self):
+        with patch.object(workflow, "audit", side_effect=ValueError("mock")) as audit:
+            with self.assertRaisesRegex(ValueError, "mock"):
+                server.api(dict(action="prepare", ai=True, **self.params))
+            self.assertEqual(set(audit.call_args.args[1]["active"]), {"AGENTS.md"})
+
+    def guide(self, **fields):
+        import json
+        import onboard
+
+        response = dict(
+            answer="Explanation",
+            terms=["Test app"],
+            references=[],
+            flow=None,
+            team=None,
+            rules=None,
+            prd=None,
+        )
+        response.update(fields)
+        with patch.object(server, "ask", return_value=json.dumps(response)) as ask:
+            result = onboard.guide(
+                dict(
+                    **self.params,
+                    p=self.p,
+                    question="What does this mean?",
+                    focus="Step 1",
+                    history=[{"question": "Earlier question"}],
+                ),
+                server.ROOT,
+                server.ask,
+                server.render,
+                server.diffs,
+            )
+            prompt = ask.call_args.args[0]
+            self.assertIn("Earlier question", prompt)
+            self.assertNotIn("Requires mandatory review.", prompt)
+            if not self.params.get("include"):
+                self.assertNotIn("Test app", prompt)
+            return result
+
+    def test_explanation_and_local_search(self):
+        result = self.guide()
+        self.assertFalse(result["changes"])
+        self.assertEqual(
+            result["matches"], [dict(file="README.md", lines=[1], excluded=True)]
+        )
+        self.assertFalse(server.ROOT.exists())
+
+    def test_reference_changes_are_scoped_and_previewed(self):
+        change = dict(file="README.md", before="Test app", after="New text")
+        with self.assertRaisesRegex(ValueError, "exactly"):
+            self.guide(references=[change])
+        self.params["include"] = ["README.md"]
+        with self.assertRaisesRegex(ValueError, "exactly"):
+            self.guide(references=[dict(change, before="wrong")])
+        result = self.guide(references=[change], prd="# New brief")
+        self.assertEqual(set(result["changes"]), {"README.md", "docs/PRD.md"})
+        self.p = result["p"]
+        self.params["edits"] = result["edits"]
+        with self.assertRaisesRegex(ValueError, "Review"):
+            self.finish()
+        self.preview = server.api(dict(action="preview", p=self.p, **self.params))
+        state = self.finish()
+        root = Path(state["path"])
+        self.assertEqual((root / "README.md").read_bytes(), b"New text\n")
+        self.assertEqual(
+            (root / workflow.ARCHIVE / "originals/README.md").read_bytes(),
+            b"Test app\r\n",
+        )
+        self.assertEqual((self.src / "README.md").read_bytes(), b"Test app\r\n")
+        self.assertEqual(state["pending"], {})
+
+    def test_no_unselected_or_arbitrary_writes(self):
+        for file in ("../other.md", "AGENTS.md", "legacy/OLD.md", "README.md"):
+            self.params["edits"] = {file: "overwritten"}
+            with self.assertRaisesRegex(ValueError, "selected"):
+                self.finish()
+        self.assertFalse(server.ROOT.exists())

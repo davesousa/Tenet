@@ -1,0 +1,1413 @@
+{
+  "Codex CLI": [
+    {
+      "id": "gpt-6.3-astra",
+      "label": "GPT-6.3-Astra",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultra",
+          "Ultra"
+        ],
+        [
+          "persistent",
+          "persistent"
+        ]
+      ]
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "label": "GPT-6.2-Sol",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultra",
+          "Ultra"
+        ]
+      ]
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "label": "GPT-6.2-Astra",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultra",
+          "Ultra"
+        ]
+      ]
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "label": "GPT-6.1 Terra",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultra",
+          "Ultra"
+        ]
+      ]
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "label": "GPT-6.1-Sol",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultra",
+          "Ultra"
+        ]
+      ]
+    },
+    {
+      "id": "gpt-6-astra",
+      "label": "GPT-6-Astra",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultra",
+          "Ultra"
+        ]
+      ]
+    },
+    {
+      "id": "gpt-6-sol",
+      "label": "GPT-6-Sol",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultra",
+          "Ultra"
+        ]
+      ]
+    },
+    {
+      "id": "gpt-6-luna",
+      "label": "GPT-6-Luna",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "gpt-5.6-luna",
+      "label": "GPT-5.6-Luna",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    }
+  ],
+  "Claude Code": [
+    {
+      "id": "claude-opus-5-5",
+      "label": "Claude Opus 5.5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultrathink",
+          "Ultrathink"
+        ]
+      ]
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "label": "Claude Sonnet 5.5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultrathink",
+          "Ultrathink"
+        ]
+      ]
+    },
+    {
+      "id": "claude-fable-5-2",
+      "label": "Claude Fable 5.2",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultrathink",
+          "Ultrathink"
+        ]
+      ]
+    },
+    {
+      "id": "claude-fable-5-1",
+      "label": "Claude Fable 5.1",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultrathink",
+          "Ultrathink"
+        ]
+      ]
+    },
+    {
+      "id": "claude-fable-5",
+      "label": "Claude Fable 5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultrathink",
+          "Ultrathink"
+        ]
+      ]
+    },
+    {
+      "id": "claude-opus-5",
+      "label": "Claude Opus 5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultrathink",
+          "Ultrathink"
+        ]
+      ]
+    },
+    {
+      "id": "claude-opus-4-8",
+      "label": "Claude Opus 4.8",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultrathink",
+          "Ultrathink"
+        ]
+      ]
+    },
+    {
+      "id": "claude-opus-4-7",
+      "label": "Claude Opus 4.7",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultrathink",
+          "Ultrathink"
+        ]
+      ]
+    },
+    {
+      "id": "claude-opus-4-6",
+      "label": "Claude Opus 4.6",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultrathink",
+          "Ultrathink"
+        ]
+      ]
+    },
+    {
+      "id": "claude-opus-4-5",
+      "label": "Claude Opus 4.5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "claude-sonnet-5",
+      "label": "Claude Sonnet 5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultrathink",
+          "Ultrathink"
+        ]
+      ]
+    },
+    {
+      "id": "claude-sonnet-4-6",
+      "label": "Claude Sonnet 4.6",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultrathink",
+          "Ultrathink"
+        ]
+      ]
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "label": "Claude Haiku 5.5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ],
+        [
+          "ultrathink",
+          "Ultrathink"
+        ]
+      ]
+    },
+    {
+      "id": "claude-haiku-4-5",
+      "label": "Claude Haiku 4.5",
+      "levels": []
+    }
+  ],
+  "Grok Build (Cursor)": [
+    {
+      "id": "default",
+      "label": "Auto",
+      "levels": []
+    },
+    {
+      "id": "grok-4.7",
+      "label": "Grok 4.7",
+      "levels": []
+    },
+    {
+      "id": "grok-4.6",
+      "label": "Grok 4.6",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ]
+      ]
+    },
+    {
+      "id": "composer-2.5",
+      "label": "Composer 2.5",
+      "levels": []
+    },
+    {
+      "id": "claude-opus-5-5",
+      "label": "Claude Opus 5.5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "claude-opus-5",
+      "label": "Claude Opus 5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "claude-opus-4-8",
+      "label": "Claude Opus 4.8",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "gemini-4-neon",
+      "label": "Gemini 4 Neon",
+      "levels": []
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "label": "GPT-6.2 Sol",
+      "levels": []
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "label": "GPT-6.1 Sol",
+      "levels": []
+    },
+    {
+      "id": "gpt-6-sol",
+      "label": "GPT-6 Sol",
+      "levels": []
+    },
+    {
+      "id": "gemini-4-carbon",
+      "label": "Gemini 4 Carbon",
+      "levels": []
+    },
+    {
+      "id": "gemini-4-hydrogen",
+      "label": "Gemini 4 Hydrogen",
+      "levels": []
+    },
+    {
+      "id": "gemini-4-argon",
+      "label": "Gemini 4 Argon",
+      "levels": []
+    },
+    {
+      "id": "gpt-5.6-sol",
+      "label": "GPT-5.6 Sol",
+      "levels": []
+    },
+    {
+      "id": "gpt-5.5",
+      "label": "GPT-5.5",
+      "levels": []
+    },
+    {
+      "id": "claude-fable-5-2",
+      "label": "Claude Fable 5.2",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "gpt-6.3-astra",
+      "label": "GPT-6.3 Astra",
+      "levels": []
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "label": "GPT-6.2 Astra",
+      "levels": []
+    },
+    {
+      "id": "gpt-6-astra",
+      "label": "GPT-6 Astra",
+      "levels": []
+    },
+    {
+      "id": "claude-fable-5-1",
+      "label": "Claude Fable 5.1",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "claude-fable-5",
+      "label": "Claude Fable 5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "grok-4.5",
+      "label": "Grok 4.5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ]
+      ]
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "label": "Gemini 3.8 Flash",
+      "levels": []
+    },
+    {
+      "id": "muse-spark-1.3",
+      "label": "Muse Spark 1.3",
+      "levels": [
+        [
+          "minimal",
+          "Minimal"
+        ],
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "label": "GPT-6.1 Terra",
+      "levels": []
+    },
+    {
+      "id": "gpt-5.6-terra",
+      "label": "GPT-5.6 Terra",
+      "levels": []
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "label": "Claude Sonnet 5.5",
+      "levels": []
+    },
+    {
+      "id": "muse-wonder-1.0",
+      "label": "Muse Wonder",
+      "levels": []
+    },
+    {
+      "id": "claude-sonnet-5",
+      "label": "Claude Sonnet 5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "claude-sonnet-4-6",
+      "label": "Claude Sonnet 4.6",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "gpt-5.3-codex",
+      "label": "Codex 5.3",
+      "levels": []
+    },
+    {
+      "id": "claude-opus-4-7",
+      "label": "Claude Opus 4.7",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "gpt-5.4",
+      "label": "GPT-5.4",
+      "levels": []
+    },
+    {
+      "id": "claude-opus-4-6",
+      "label": "Claude Opus 4.6",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "claude-opus-4-5",
+      "label": "Claude Opus 4.5",
+      "levels": []
+    },
+    {
+      "id": "gpt-5.2",
+      "label": "GPT-5.2",
+      "levels": []
+    },
+    {
+      "id": "gpt-6-luna",
+      "label": "GPT-6 Luna",
+      "levels": []
+    },
+    {
+      "id": "gpt-5.6-luna",
+      "label": "GPT-5.6 Luna",
+      "levels": []
+    },
+    {
+      "id": "gemini-3.1-pro",
+      "label": "Gemini 3.1 Pro",
+      "levels": []
+    },
+    {
+      "id": "gpt-5.4-mini",
+      "label": "GPT-5.4 Mini",
+      "levels": []
+    },
+    {
+      "id": "gpt-5.4-nano",
+      "label": "GPT-5.4 Nano",
+      "levels": []
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "label": "Claude Haiku 5.5",
+      "levels": []
+    },
+    {
+      "id": "claude-haiku-4-5",
+      "label": "Claude Haiku 4.5",
+      "levels": []
+    },
+    {
+      "id": "gpt-5.1",
+      "label": "GPT-5.1",
+      "levels": []
+    },
+    {
+      "id": "gemini-3-flash",
+      "label": "Gemini 3 Flash",
+      "levels": []
+    },
+    {
+      "id": "gemini-3.5-flash",
+      "label": "Gemini 3.5 Flash",
+      "levels": []
+    },
+    {
+      "id": "claude-sonnet-4",
+      "label": "Claude Sonnet 4",
+      "levels": []
+    },
+    {
+      "id": "gemini-2.5-flash",
+      "label": "Gemini 2.5 Flash",
+      "levels": []
+    },
+    {
+      "id": "kimi-k3",
+      "label": "Kimi K3",
+      "levels": []
+    },
+    {
+      "id": "kimi-k2.7-code",
+      "label": "Kimi K2.7 Code",
+      "levels": []
+    },
+    {
+      "id": "glm-5.2",
+      "label": "GLM 5.2",
+      "levels": []
+    },
+    {
+      "id": "glm-5p3",
+      "label": "GLM 5.3",
+      "levels": []
+    },
+    {
+      "id": "glm-5p3-flash",
+      "label": "GLM 5.3 Flash",
+      "levels": []
+    },
+    {
+      "id": "deepseek-v41-flash-1017",
+      "label": "DeepSeek V4.1 Flash 1017",
+      "levels": []
+    },
+    {
+      "id": "muse-ember-1.1",
+      "label": "Muse Ember 1.1",
+      "levels": []
+    }
+  ],
+  "Antigravity": [
+    {
+      "id": "gemini-4-neon",
+      "label": "Gemini 4 Neon",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra"
+        ]
+      ]
+    },
+    {
+      "id": "gemini-4-carbon",
+      "label": "Gemini 4 Carbon",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ]
+      ]
+    },
+    {
+      "id": "gemini-4-hydrogen",
+      "label": "Gemini 4 Hydrogen",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra"
+        ]
+      ]
+    },
+    {
+      "id": "gemini-pro-orchestrator-neon",
+      "label": "Orchestrator (Neon)",
+      "levels": []
+    },
+    {
+      "id": "gemini-pro-orchestrator",
+      "label": "Orchestrator (Carbon)",
+      "levels": []
+    },
+    {
+      "id": "gemini-pro-orchestrator-argon",
+      "label": "Orchestrator (Argon)",
+      "levels": []
+    },
+    {
+      "id": "claude-opus-5-5",
+      "label": "Claude Opus 5.5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ]
+      ]
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "label": "Claude Sonnet 5.5",
+      "levels": [
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ]
+      ]
+    }
+  ],
+  "OpenCode": [
+    {
+      "id": "vercel/deepseek/deepseek-v4.1-flash-1017",
+      "label": "Vercel · DeepSeek V4.1 Flash 1017 (pareto)",
+      "levels": [
+        [
+          "none",
+          "None"
+        ],
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    },
+    {
+      "id": "vercel/meta/muse-ember-1.1",
+      "label": "Vercel · Muse Ember 1.1 (free)",
+      "levels": [
+        [
+          "minimal",
+          "Minimal"
+        ],
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    }
+  ],
+  "Kiro": [
+    {
+      "id": "default",
+      "label": "Kiro default",
+      "levels": []
+    }
+  ],
+  "Muse Code": [],
+  "Pi": [
+    {
+      "id": "default",
+      "label": "Pi default",
+      "levels": []
+    }
+  ],
+  "fx": [
+    {
+      "id": "default",
+      "label": "Default",
+      "levels": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "low",
+          "Low"
+        ],
+        [
+          "medium",
+          "Medium"
+        ],
+        [
+          "high",
+          "High"
+        ],
+        [
+          "xhigh",
+          "Extra High"
+        ],
+        [
+          "max",
+          "Max"
+        ]
+      ]
+    }
+  ],
+  "Grok": [
+    {
+      "id": "grok-build",
+      "label": "Grok Build",
+      "levels": []
+    }
+  ]
+}

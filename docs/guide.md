@@ -1,0 +1,94 @@
+# Tenet user guide
+
+[Back to Tenet](../README.md)
+
+## First experiment
+
+1. Open Atlas → Changes. The sample deliberately turns a one-time design review into a blanket approval gate.
+2. Choose **Ask Codex** on the pending change. Ask for a recommendation. Try adding “Only the checkout screen needs one review before launch” and choose **Revise with Codex**. Inspect the final file and approve the wording you want.
+3. Check Rules, Documents and Activity. The broader proposal should survive only in the history. Try editing an agent's model and verify the team file.
+4. Use the project selector to create a separate Lean project. Review the starter rules, role prompts and brief before copying Handoff into a fresh session.
+
+Compare two similar tasks with and without this setup. Count wrong assignments, unnecessary approval stops, corrections and minutes spent managing the project. Keep a feature only if the time it saves justifies its upkeep.
+
+## Team stacks
+
+Use New stack on the Team map. Start with Solo, Token efficiency, All out, a duplicate or a library copy. Click the current stack name to open, rename, duplicate or remove stacks. The active stack cannot be deleted. Preview stacks stay out of generated files. Save team on the active stack updates its documentation immediately.
+
+Activate shows the proposed changes to the entry point, team guide and handoff. The process, rules and running sessions keep their current settings. Resolve any conflicting restrictions or owner assignments. Existing projects keep their team and files until edited. Team snapshots are included in document versions. Save to library creates an independent, favorited template in .stacks.json under the local storage root. Reuse copies its role prompts and settings. Changes to one copy do not propagate. Layout is browser-local per project and stack.
+
+- Solo instructs one agent to handle the work without delegation.
+- Token efficiency starts with a two-worker DeepSeek builder slot and a separate Astra High reviewer. Account pricing and availability are not checked.
+- All out starts with three leads and six specialist roles. Choose only the workers needed.
+- To configure a pool, select a worker with no direct reports and choose Multi-agent slot. Leave the maximum blank for flexible capacity. A positive limit requires the lead to build a queue and dispatch work as slots become free. These are instructions for the external harness. Tenet does not launch workers or enforce concurrency at runtime.
+
+## AI model and import recovery
+
+All built-in AI actions request GPT-6.3 Astra with high reasoning through Codex CLI. This does not change the global CLI configuration, parent chat or worker preferences. The timeout for process and import audits is 15 minutes. Other AI calls retain the four-minute limit.
+
+The browser saves one import draft, including selections, local paths, context and generated edits, in local storage. Resume it from Import existing project in the same browser or reload the wizard. During the AI review the local server keeps processing even if the browser disconnects. It stores a temporary job record and result in .imports until the browser receives it. A server restart during an unfinished review requires a retry. No retry is automatically billed. A completed import clears the draft. To abandon an idle draft, choose Discard draft from the resume screen. Avoid refreshing during the final copy step.
+
+## Editing a team
+
+- Click a card to open the side panel. Click its **+** to add a worker or drag **+** onto empty space. Drag **+** onto an existing worker to change its parent. A loop is rejected.
+- Drag the card itself to reposition it. Positions are saved locally in this browser per project. Scroll to zoom, drag the background to pan, and use Auto-arrange to reset the layout.
+- Switch nodes without closing the panel. **Save team** writes all staged agent changes together. Closing the editor can discard them. Reloading loses unsaved drafts.
+- New roots inherit the active chat settings. New workers inherit the immediate parent chat’s actual harness, model and thinking level. Explicit root preferences only describe a planned launch. Tenet neither launches nor switches T3 sessions.
+- At page load the server reads model identifiers, display names and thinking choices from local T3 provider caches. A bundled catalog is available when local caches are absent. OpenCode is restricted to Vercel DeepSeek Pareto and Meta Muse Ember suggestions. Manual entry remains available. Catalog listings do not guarantee account access.
+- **Improve with AI** sends the role name, notes, parent and direct report names to Codex. Review the draft, use or dismiss it, and save the team to publish the prompt to the team file.
+
+## Guided review
+
+Ask Codex can recommend keeping, editing or removing one line of the rules, process or PRD per review. Other files receive advice only. A follow-up sends the previous proposal with your input. Approval resolves the entire selected file, including other pending lines shown in the preview. If the project changed in the meantime, refresh and review again. Rejected or superseded proposals do not edit files.
+
+## Where things live
+
+By default each project gets its own new folder under `~/TenetProjects`. Set TENET_HOME before launch to choose another parent, or TENET_PORT to change the port. Existing AgentSwarm workspaces with a .state directory continue to open in place. SWARM_HOME, SWARM_PORT and the original archive and browser storage keys remain supported. Back up the entire parent including hidden state. For this prototype keep project folder names stable and use one server per parent.
+
+| Location | Responsibility |
+| --- | --- |
+| .state per-project JSON | Approved model, approved file snapshots, observed text, and history outside the working project |
+| AGENTS.md in a generated project | Short entry point linking the required context |
+| docs/RULES.md | Scoped directives with reasons. Each entry uses `- [Scope] Rule — Reason` |
+| docs/TEAM.md | Derived reporting lines, roles, prompts and preferred tools |
+| docs/PRD.md and docs/PROCESS.md | Project goal and work sequence |
+| HANDOFF.md | First prompt for the root agent |
+| src, assets and docs/notes | Starter folders for implementation, assets and notes |
+
+## What oversight means here
+
+- Scans the selected project when opened, every five seconds while visible without a dialog, and before an update. Reads UTF-8 Markdown up to 1 MB per file. Skips .git, node_modules, .venv, dist and build. Designed for small projects.
+- External edits are already visible to agents on disk until reviewed. Changes shows observed differences against the approved snapshot. It can miss intermediate saves. Observation time and file content cannot establish the author, intent or exact edit time.
+- Restore replaces a file with approved text. Generated routing and team files are edited via their sources. New Markdown files can be tracked. Activity contains local diffs, including rejected text. Treat it as sensitive, editable local data. Avoid concurrent writes during a save. There is no multi-file transaction or enforcement layer.
+- The rule audit searches for broad language, repetition and possible directives elsewhere. It can miss paraphrases and flag harmless text. No access to T3 transcripts, no live agent execution, no MCP requirement.
+- Optional Codex actions use the installed signed-in CLI in ephemeral read-only mode. Draft sends form data. Ask sends the question and up to 45,000 characters from approved docs, pending differences and the ten latest events. These actions use the configured provider and may consume account usage. Keep private material out of those requests. No AI request runs during ordinary local edits.
+
+## Verification
+
+Run `python -m unittest -v`. Tests use temporary folders. Browser checks covered the Atlas graph, switching views, role editing, project creation, document updates and outside-change review. A synthetic prompt verified connectivity with Codex CLI 0.177.4. The next question is whether the written handoff improves actual delegation in a fresh project.
+
+## Process map and audit
+
+Process opens the approved workflow as an editable chart. Add a step with +, add a branch, or connect to another step. Conditions belong on outgoing paths. Dragging a card changes browser layout only. Branch edits are drafts until Review changes → Save process. Navigation and reload can discard unsaved process edits.
+
+A local check flags unreachable steps, paths with no finish, missing branch labels, unmatched owners, absolute requirements, and possible references to obsolete instructions. Audit process sends the current draft or approved process, the other five managed files, optional selected references and your feedback to Codex. The report and proposed chart are suggestions. Preview replaces the unsaved draft. Saving updates the managed process only. Review reported conflicts in other documents separately. Freeform Markdown stays together as one node if the parser cannot map it losslessly. Run an audit to propose a more useful structure.
+
+## Importing an existing project
+
+1. Open the project selector and choose Import existing project. Enter an absolute path outside Tenet storage. Use a trusted local project and avoid changing it during import.
+2. The local inventory examines UTF-8 Markdown (.md, .markdown, .mdx) up to 1 MB per file. Review flags are heuristics, including false positives in historical files. Open a filename to inspect its source. Confirm which originals to rewrite, keep as references, or archive only. The six reserved managed paths must be rewritten.
+3. Check the AI selection before using Codex. Only selected document text, reference paths and owner feedback are included in the onboarding prompt. The limit is 155,000 serialized characters. Manual setup does not infer existing requirements. It starts from one role and an editable template.
+4. Review the proposed process, team, rules, product brief and six generated documents. Create working copy verifies the source inventory and preview, then creates a new folder. Source files are never edited. A changed inventory needs a fresh scan.
+5. All included original Markdown is copied byte-for-byte to .agentswarm-archive/originals under the new folder. This tree is excluded from scans. References are also kept at their original relative paths. Normal files including local configuration and build outputs may be copied. Check available disk space and review the exclusions shown in the wizard. Git history, dependency/cache directories listed there, links and existing Tenet archives are omitted. An interrupted copy can leave an incomplete new folder. Keep the source as your backup.
+
+## Full-screen onboarding guide
+
+Select a process or team node, rule, document or audit finding. The middle panel edits the draft. Highlight a passage and choose **Ask about selection**, or use **Explain & trace**. **Remove everywhere** prepares a question you can refine before sending. Ask for a recommendation, review the proposed file diffs, then revise, discard or apply them together. **Undo AI edits** restores the last application until you edit the draft again. Manual removal affects only the selected item and its links.
+
+The guide receives the selected Markdown sources, current draft and generated text, initial audit, owner context, current question, last 12 exchanges and any pending diff. The combined input limit is 270,000 serialized characters. The browser saves the draft and conversation locally. A running question can be resumed after refresh. After a reply, a local literal search checks suggested terms in generated files and all retained references. It can miss synonyms. Include additional matching references explicitly and ask again. Archived history and code stay outside the search.
+
+Review shows the six generated files and any revised retained references. Only explicit final creation writes the working copy. Original Markdown remains in the archive. Rebuilding from Inventory replaces the draft after confirmation.
+
+## Version history
+
+Activity → Document versions shows snapshots beginning when this version first opens the project. Compare a version and restore it as a new revision. Resolve external changes first. Snapshots live in .versions beside .state. Restore covers the six managed documents and team, rule and process settings. It excludes code, reference documents, the archive and browser layout. This is not a Git backup.

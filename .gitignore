@@ -1,0 +1,15 @@
+__pycache__/
+.ruff_cache/
+*.pyc
+
+# Local working agreements and workspace data
+/AGENTS.md
+.env
+.env.*
+.venv/
+.state/
+.imports/
+.versions/
+.stacks.json
+.agentswarm-archive/
+qa.png

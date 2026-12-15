@@ -1,0 +1,103 @@
+<p align="center">
+  <img src="docs/images/tenet.svg" width="100%" alt="Tenet — A local workspace for AI coding teams">
+</p>
+
+<p align="center">
+  <strong>Design your team. Trace the rules. Hand agents a project they can understand.</strong>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> &nbsp; · &nbsp;
+  <a href="#catch-rule-creep">Try the demo</a> &nbsp; · &nbsp;
+  <a href="docs/guide.md">User guide</a> &nbsp; · &nbsp;
+  <a href="LICENSE">MIT license</a>
+</p>
+
+You asked for a design review on **one checkout page**. Three weeks later, your coding agent wants sign-off on **every CSS fix**. Where did that rule come from?
+
+Tenet gives you a place to inspect the instructions your agents read, see what changed, and narrow a rule before it derails another task. It runs locally and writes ordinary Markdown you can review in Git.
+
+![Atlas team map showing an orchestrator with design, engineering and strategy leads and their workers](docs/images/team.png)
+
+## Quick start
+
+You need **Python 3.12** and a browser. The app uses the Python standard library and includes its frontend assets.
+
+```sh
+git clone https://github.com/davesousa/Tenet.git
+cd Tenet
+python server.py
+```
+
+Open [127.0.0.1:4317](http://127.0.0.1:4317/). On systems where Python is installed as `python3`, run `python3 server.py`. Press Ctrl+C to stop.
+
+The **Atlas** sample opens on first launch. Explore the maps, edit instructions and review changes without an AI account. AI features use a signed-in Codex CLI with access to GPT-6.3 Astra.
+
+## Catch rule creep
+
+Open **Atlas → Changes**. A sample edit has turned one checkout review into a project-wide requirement.
+
+```diff
+- Always request design approval for every change.
++ Request one design review before shipping the new checkout page.
+```
+
+Choose **Edit before accepting** to narrow the rule yourself. Or **Ask Codex** to explain the change, propose a correction and refine it with you. Review the diff before accepting it.
+
+![Tenet flagging a possible scope expansion in the sample rules file](docs/images/changes.png)
+
+## Match the team to the task
+
+| Team stack | Use it for |
+| --- | --- |
+| **Solo** | One agent owns the whole task. |
+| **Token efficiency** | Lower-cost builders split implementation while a separate reviewer checks the result. |
+| **All out** | Leads coordinate specialists across design, engineering and strategy. |
+
+Add a role directly on the map, choose a model or inherit the parent chat's settings, and save the team for another project. Multi-agent slots let a lead choose how many workers to request. Set a cap to include queueing instructions.
+
+Activating a stack updates the project instructions. Your coding harness runs the agents and controls the actual model and concurrency.
+
+## See where work gets stuck
+
+Map owners, decisions, failure paths and handoffs. Check for disconnected steps and loops with no exit. An optional AI audit can compare the process with the brief, rules and team before you publish a change.
+
+![Atlas process map and step editor showing the owner, instructions and next step](docs/images/process.png)
+
+## Bring an existing project
+
+1. **Inventory** the Markdown. Decide which files are current, which are references and which belong in the archive.
+2. **Question a decision.** Select a node or highlight a sentence. Ask what it means, where it came from and which other instructions rely on it.
+3. **Review related edits** across the process, roles, rules, brief and selected references. Revise the proposal or undo it.
+4. **Create a working copy.** Tenet leaves the source folder untouched and archives the original Markdown inside the new copy.
+
+<details>
+<summary><strong>What will my agents actually read?</strong></summary>
+
+```text
+my-project/
+├── AGENTS.md          Entry point and reading order
+├── HANDOFF.md         Opening prompt for the orchestrator
+└── docs/
+    ├── PRD.md         Product goals and scope
+    ├── TEAM.md        Role prompts, reporting lines and models
+    ├── PROCESS.md     Steps, owners and branches
+    └── RULES.md       Scoped rules and their rationale
+```
+
+The documents remain usable when Tenet is closed. [Explore the workflow and storage model](docs/guide.md).
+
+</details>
+
+## Local data and limits
+
+- Fresh installs store projects under `~/TenetProjects`. Set `TENET_HOME` to change the location. Back up the entire directory, including hidden files.
+- Ordinary edits stay local. AI actions send relevant text to Codex and may consume account usage. Check the selected sources before asking. [See what each action sends](docs/guide.md#what-oversight-means-here).
+- Tenet compares files with approved snapshots. It can miss intermediate saves and cannot establish who made an edit. An external change is visible on disk until you resolve it.
+- This is a single-user preview for trusted local projects. Imported copies can include private configuration. Check the contents before sharing them.
+
+## Contributing
+
+Run `python -m unittest -v` from the repository root. [Open an issue](https://github.com/davesousa/Tenet/issues) with a minimal example using fictional project data, or send a pull request with a focused change and tests.
+
+[MIT](LICENSE) · Bundled assets retain their own licenses for [Inter](web/inter-license.txt), [Lucide](web/lucide-license.txt) and [markdown-it](web/markdown-license.txt).

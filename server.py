@@ -1,0 +1,807 @@
+import import_jobs
+import stacks
+import workflow, onboard
+from catalog import catalog
+import review
+import datetime
+import difflib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+# Continue opening pre-rename workspaces in place.
+legacy_home = Path.home() / "AgentSwarm"
+default_home = legacy_home if (legacy_home / ".state").is_dir() else Path.home() / "TenetProjects"
+ROOT = Path(os.getenv("TENET_HOME") or os.getenv("SWARM_HOME") or default_home).resolve()
+WEB = Path(__file__).parent / "web"
+LOCK = threading.Lock()
+CODEX = shutil.which("codex")
+PORT = int(os.getenv("TENET_PORT") or os.getenv("SWARM_PORT", "4317"))
+RULES = "docs/RULES.md"
+PRD = "docs/PRD.md"
+PROCESS = "docs/PROCESS.md"
+
+
+def check(ok, msg="Invalid project data"):
+    if not ok:
+        raise ValueError(msg)
+
+
+def atomic(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w", dir=path.parent, delete=False, encoding="utf8", newline="\n"
+    ) as f:
+        f.write(text)
+    os.replace(f.name, path)
+
+
+def starter(name, goal, audience, size):
+    roles = [
+        (
+            "Orchestrator",
+            "",
+            "Route each task to the closest owner. Resolve overlaps and verify the final result.",
+            0,
+        ),
+        (
+            "Design Lead",
+            "0",
+            "Own flows and visual decisions. Delegate interface details to the UI Designer.",
+            1,
+        ),
+        (
+            "Engineering Lead",
+            "0",
+            "Own architecture and integration. Delegate implementation to the Developer.",
+            2,
+        ),
+        (
+            "Strategy Lead",
+            "0",
+            "Set priorities against the PRD. Assign evidence gathering to the Researcher.",
+            3,
+        ),
+        (
+            "UI Designer",
+            "1",
+            "Deliver interface states, interactions and accessibility notes.",
+            4,
+        ),
+        (
+            "Developer",
+            "2",
+            "Implement the agreed change and report passing and failing tests.",
+            5,
+        ),
+        (
+            "Researcher",
+            "3",
+            "Test assumptions against sources and label uncertainties.",
+            6,
+        ),
+    ]
+    if size != "Studio":
+        roles = [
+            (
+                "Orchestrator",
+                "",
+                "Plan the smallest useful change and verify the result.",
+                0,
+            )
+        ]
+        if size == "Lean":
+            roles += [
+                ("Builder", "0", "Implement a complete slice and test it.", 2),
+                (
+                    "Reviewer",
+                    "0",
+                    "Check the change against the brief and report gaps.",
+                    3,
+                ),
+            ]
+    team = []
+    for i, (role, parent, prompt, color) in enumerate(roles):
+        harness, model = "Inherit", "Inherit"
+        if size == "Studio" and i:
+            harness, model = {
+                1: ("Claude Code", "claude-sonnet-5-5"),
+                2: ("Codex CLI", "gpt-6.3-astra"),
+                3: ("Antigravity", "gemini-4-neon"),
+            }.get(i, (harness, model))
+        team.append(
+            {
+                "id": str(i),
+                "name": role,
+                "parent": parent,
+                "prompt": prompt,
+                "color": color,
+                "harness": harness,
+                "model": model,
+                "thinking": "Inherit" if harness == "Inherit" else "Default",
+            }
+        )
+    return {
+        "name": name,
+        "team": team,
+        "rules": [
+            {
+                "scope": "Project",
+                "text": "Ask before publishing changes outside this workspace.",
+                "why": "Keep releases under owner control.",
+            },
+            {
+                "scope": "Project",
+                "text": "Report what was tested and any remaining uncertainty at handoff.",
+                "why": "Make the result independently checkable.",
+            },
+        ],
+        "prd": f"# {name}\n\n## Goal\n{goal}\n\n## Audience\n{audience}\n\n## First milestone\nDemonstrate one complete user journey and record what still needs validation.",
+        "process": "# Process\n\n1. Read the brief and identify a testable outcome.\n2. Choose the smallest change and assign an owner from the team.\n3. Implement and verify the outcome.\n4. Hand back evidence, open questions and the next action.",
+    }
+
+
+def validate(p):
+    def line(s):
+        check(
+            isinstance(s, str)
+            and s.strip()
+            and "\n" not in s
+            and "\r" not in s
+            and len(s) < 250
+        )
+
+    line(p["name"])
+    stacks.validate_slots(p["team"])
+    ids = {a["id"]: a for a in p["team"]}
+    check(
+        len(ids) == len(p["team"]) and sum(not a["parent"] for a in p["team"]) == 1,
+        "Keep exactly one root agent.",
+    )
+    check(
+        len({a["name"].casefold() for a in p["team"]}) == len(ids),
+        "Agent names must be unique.",
+    )
+    for a in p["team"]:
+        for k in ("id", "name", "harness", "model"):
+            line(a[k])
+        line(a.get("thinking", "Default"))
+        if a["harness"] == "Inherit":
+            check(
+                a["model"] == "Inherit" and a.get("thinking") == "Inherit",
+                "Inherited agents use all parent settings.",
+            )
+        check(a["prompt"].strip() and a["color"] in range(7))
+        seen = set()
+        while a["parent"]:
+            check(
+                a["parent"] in ids and a["parent"] not in seen,
+                "Reporting lines must lead to the root.",
+            )
+            seen.add(a["parent"])
+            a = ids[a["parent"]]
+    for r in p["rules"]:
+        for k in ("scope", "text", "why"):
+            line(r[k])
+        check(
+            "]" not in r["scope"] and " — " not in r["text"],
+            "Choose a shorter scope or remove the spaced em dash from the rule.",
+        )
+    check(p["prd"].strip() and p["process"].strip())
+
+
+def render(p):
+    validate(p)
+    names = {a["id"]: a["name"] for a in p["team"]}
+    root = next(a for a in p["team"] if not a["parent"])
+    team = [
+        "# Team",
+        stacks.policy(p),
+        "The active chat controls its own harness, model and thinking level. Never switch or restart it to match a preference. Explicit worker preferences apply only when delegating.",
+    ]
+    for a in p["team"]:
+        children = ", ".join(x["name"] for x in p["team"] if x["parent"] == a["id"])
+        setup = (
+            (
+                "Inherit the parent chat's actual harness, model and thinking level."
+                if a["parent"]
+                else "Inherit the active chat's harness, model and thinking level."
+            )
+            if a["harness"] == "Inherit"
+            else f"{a['harness']} / {a['model']} / thinking: {a.get('thinking', 'Default')}"
+        )
+        team.append(
+            f"## {a['name']}\nReports to {names.get(a['parent'], 'project owner')}  \nDirect reports: {children or 'None'}  \nPreferred setup: {setup}{stacks.slot_text(a, names.get(a['parent']))}\n\n{a['prompt']}"
+        )
+    rules = ["# Approved rules"] + [
+        f"- [{r['scope']}] {r['text']} — {r['why']}" for r in p["rules"]
+    ]
+    references = ""
+    if "references" in p:
+        references = (
+            "\nArchived originals under .agentswarm-archive are historical only.\n"
+        )
+        if p["references"]:
+            references += "\n## Specialist references\n" + "".join(
+                f"- {ref}\n" for ref in p["references"]
+            )
+    routing = (
+        "Report proposed durable changes with their scope and source. Use Tenet for managed edits."
+        if "references" in p
+        else "Propose durable changes with scope,\nreason and source to the owner in your handoff. Manage these files through Tenet."
+    )
+    return {
+        "AGENTS.md": f"""# {p["name"]}
+
+{stacks.policy(p)}
+
+Start with [the brief](docs/PRD.md). Read [approved rules](docs/RULES.md)
+for project and applicable scoped requirements before work. Use [the team](docs/TEAM.md)
+for ownership, prompts and preferred tools and [the process](docs/PROCESS.md) for sequencing.
+Report unavailable capabilities. A role assignment does not grant permission to delegate.
+
+Keep task-specific requests local to the task. {routing}
+{references}""",
+        RULES: "\n\n".join(rules) + "\n",
+        "docs/TEAM.md": "\n\n".join(team) + "\n",
+        PRD: p["prd"],
+        PROCESS: p["process"],
+        "HANDOFF.md": f"Act as {root['name']} for {p['name']}. {stacks.policy(p)} Keep the active chat’s harness, model and thinking level regardless of any launch preference. Read AGENTS.md and its linked files. Summarize the goal, name the owner of the first milestone and propose one verifiable first step. Flag missing permissions or unavailable tools before relying on them.\n",
+    }
+
+
+def checkpoint(s):
+    dest = ROOT / ".versions" / s["id"] / f"{s['rev']}.json"
+    if not dest.exists():
+        managed = {f: s["docs"][f] for f in render(s["p"])}
+        atomic(
+            dest,
+            json.dumps(
+                dict(
+                    p=s["p"],
+                    docs=managed,
+                    title=s["history"][0]["title"],
+                    time=s["history"][0]["time"],
+                ),
+                ensure_ascii=False,
+            ),
+        )
+
+
+def versions(s):
+    path = ROOT / ".versions" / s["id"]
+    return sorted([int(f.stem) for f in path.glob("*.json")], reverse=True)
+
+
+def restore_version(s, b):
+    v = int(b["version"])
+    check(v in versions(s), "Unknown version.")
+    data = json.loads((ROOT / ".versions" / s["id"] / f"{v}.json").read_bytes())
+    changes = diffs({f: s["docs"][f] for f in data["docs"]}, data["docs"])
+    if b["action"] == "compare":
+        return dict(
+            changes=changes,
+            time=data["time"],
+            title=data["title"],
+            stackChange=stacks.available(s["p"]) != stacks.available(data["p"]),
+            stackNames=[a["name"] for a in stacks.available(data["p"])],
+        )
+    check(
+        not diffs(s["docs"], s["observed"]), "Resolve pending edits before restoring."
+    )
+    validate(data["p"])
+    for f in changes:
+        atomic(folder(s) / f, data["docs"][f])
+    s["p"] = data["p"]
+    s["docs"].update(data["docs"])
+    s["observed"].update(data["docs"])
+    record(s, f"Restored version {v}", changes)
+
+
+def record(s, title, changes):
+    s["rev"] += 1
+    s["history"].insert(
+        0,
+        {
+            "time": datetime.datetime.now().astimezone().isoformat(),
+            "title": title,
+            "changes": changes,
+        },
+    )
+    checkpoint(s)
+    atomic(ROOT / ".state" / (s["id"] + ".json"), json.dumps(s, ensure_ascii=False))
+
+
+def folder(s):
+    path = ROOT / s["folder"]
+    check(
+        path.resolve() == path and path.is_dir(),
+        "Project directory moved or unavailable.",
+    )
+    return path
+
+
+def create(p, imported=None):
+    docs = render(p)
+    key = uuid.uuid4().hex
+    slug = re.sub("[^a-zA-Z0-9_-]+", "-", p["name"]).strip("-")[:60] or "project"
+    path = ROOT / slug
+    if path.exists() or path.is_reserved():
+        path = ROOT / (slug + "-" + key[:6])
+    path.mkdir(parents=True)
+    if imported:
+        source, files, originals, modes, edits = imported
+        workflow.copy_project(source, files, originals, modes, path)
+        docs.update(edits)
+    for sub in () if imported else ("src", "assets", "docs/notes"):
+        (path / sub).mkdir(parents=True)
+    for file, body in docs.items():
+        atomic(path / file, body)
+    if imported:
+        docs.update(
+            {
+                f: body
+                for f, body in originals.items()
+                if modes[f] == "reference" and f not in edits
+            }
+        )
+    s = {
+        "id": key,
+        "folder": path.name,
+        "p": p,
+        "rev": 0,
+        "history": [],
+        "docs": docs,
+        "observed": docs.copy(),
+        "sample": False,
+    }
+    if imported:
+        s["archive"] = modes
+    record(s, "Imported working copy" if imported else "Created project", list(docs))
+    return s
+
+
+def scan(s):
+    path = folder(s)
+    files = set(s["docs"]) | set(s["observed"])
+    for base, dirs, names in os.walk(path):
+        dirs[:] = [
+            d
+            for d in dirs
+            if d not in workflow.EXCLUDE
+            and d not in ("dist", "build")
+            and (Path(base) / d).resolve() == Path(base) / d
+        ]
+        files.update(
+            (Path(base) / n).relative_to(path).as_posix()
+            for n in names
+            if n.lower().endswith((".md", ".mdx", ".markdown"))
+        )
+    now = {}
+    for name in sorted(files):
+        file = path / name
+        check(file.resolve() == file, "Linked paths are unsupported.")
+        if file.is_file():
+            check(
+                file.stat().st_size <= 1000000,
+                f"{name} exceeds the 1 MB prototype limit.",
+            )
+            now[name] = file.read_text(encoding="utf-8-sig")
+    changes = diffs(s["observed"], now)
+    if changes:
+        s["observed"] = now
+        record(s, "External edit observed", changes)
+    return diffs(s["docs"], now)
+
+
+def diffs(before, after):
+    return {
+        f: "".join(
+            difflib.unified_diff(
+                before.get(f, "").splitlines(True),
+                after.get(f, "").splitlines(True),
+                "Approved",
+                "Current",
+                lineterm="\n",
+            )
+        )
+        for f in sorted(set(before) | set(after))
+        if before.get(f) != after.get(f)
+    }
+
+
+def save(s, p, title="Updated in Tenet"):
+    before = render(s["p"])
+    if s["p"]["team"] != p["team"] or s["p"].get("stack") != p.get("stack"):
+        for name in ("docs/TEAM.md", "HANDOFF.md", "AGENTS.md"):
+            before[name] = s["docs"][name]
+    updates = {f: text for f, text in render(p).items() if before.get(f) != text}
+    check(
+        not set(updates).intersection(diffs(s["docs"], s["observed"])),
+        "Review external edits to this document before saving.",
+    )
+    docs = {**s["docs"], **updates}
+    changes = diffs(s["docs"], docs)
+    for f in changes:
+        atomic(folder(s) / f, docs[f])
+    s.update(p=p, docs=docs, observed={**s["observed"], **updates})
+    record(s, title, changes)
+
+
+def resolve(s, f, accept, revision=None):
+    current = s["observed"].get(f)
+    original = s["docs"].get(f)
+    disk_before = current
+    if revision is not None:
+        check(accept and f in review.EDITABLE)
+        current = revision
+    if accept:
+        if f in (PRD, PROCESS, RULES):
+            check(current and current.strip(), "Required documents cannot be empty.")
+            p = s["p"]
+            if f == RULES:
+                lines = [x for x in current.splitlines() if x.strip()]
+                check(lines.pop(0) == "# Approved rules", "Keep the original heading.")
+                p["rules"] = []
+                for line in lines:
+                    m = re.fullmatch(r"- \[([^\]]+)\] (.+?) — (.+)", line)
+                    check(
+                        m,
+                        "Use - [Scope] Rule — Reason on each line or restore the file.",
+                    )
+                    p["rules"].append(dict(zip(("scope", "text", "why"), m.groups())))
+            else:
+                p["prd" if f == PRD else "process"] = current
+            validate(p)
+            if revision is not None:
+                atomic(folder(s) / f, current)
+                s["observed"][f] = current
+        else:
+            check(
+                f not in render(s["p"]),
+                "Restore generated documents and edit their source in the app.",
+            )
+        if current is None:
+            del s["docs"][f]
+        else:
+            s["docs"][f] = current
+    else:
+        check(
+            original is not None,
+            "New files can be tracked or moved outside the project.",
+        )
+        atomic(folder(s) / f, original)
+        s["observed"][f] = original
+    source, target = (original, current) if accept else (current, original)
+    if revision is not None and current != disk_before:
+        source = disk_before
+    record(
+        s,
+        (
+            "Revised and accepted "
+            if revision is not None
+            else "Accepted "
+            if accept
+            else "Restored "
+        )
+        + f,
+        {f: diffs({f: source or ""}, {f: target or ""}).get(f, "")},
+    )
+
+
+def ask(prompt, schema=None):
+    try:
+        return run_codex(prompt, schema)
+    except subprocess.TimeoutExpired:
+        duration = (
+            "15 minutes"
+            if schema and "flow" in schema.get("properties", {})
+            else "4 minutes"
+        )
+        raise ValueError(
+            f"Codex did not finish within {duration}. No changes were applied. Retry or reduce the selected source material."
+        ) from None
+
+
+def run_codex(prompt, schema=None):
+    check(CODEX, "Codex CLI unavailable.")
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "answer.txt"
+        options = []
+        if schema:
+            spec = Path(tmp) / "schema.json"
+            spec.write_text(json.dumps(schema), encoding="utf8")
+            options = ["--output-schema", str(spec)]
+        result = subprocess.run(
+            [
+                CODEX,
+                "exec",
+                "--model",
+                "gpt-6.3-astra",
+                "--config",
+                'model_reasoning_effort="high"',
+                *options,
+                "--ephemeral",
+                "--skip-git-repo-check",
+                "--sandbox",
+                "read-only",
+                "-o",
+                str(out),
+                "-",
+            ],
+            cwd=tmp,
+            input=prompt.encode(),
+            capture_output=True,
+            timeout=900 if schema and "flow" in schema.get("properties", {}) else 240,
+        )
+        check(
+            result.returncode == 0 and out.exists(),
+            "Codex failed. Check your CLI sign-in and connectivity.",
+        )
+        return out.read_text(encoding="utf8")
+
+
+def api(b):
+    action = b["action"]
+    if action in ("startImport", "importStatus", "forgetImport"):
+        root = ROOT
+        return import_jobs.handle(
+            root,
+            b,
+            atomic,
+            lambda: (
+                onboard.guide(b, root, ask, render, diffs)
+                if b.get("guide")
+                else onboard.prepare(b, root, ask, starter)
+            ),
+        )
+    if action == "catalog":
+        return catalog()
+    if action == "role":
+        return {"answer": ask(review.role_prompt(b))}
+    if action == "inspect":
+        return workflow.inspect(b["path"], ROOT)
+    if action == "readSource":
+        src, files, docs, *_ = workflow.sources(b, ROOT)
+        return {"body": docs[b["file"]]}
+    if action == "prepare":
+        return onboard.prepare(b, ROOT, ask, starter)
+    if action in ("preview", "import"):
+        p = b["p"]
+        p["process"] = workflow.process_text(p["flow"])
+        docs = render(p)
+        edits = b.get("edits", {})
+        if edits:
+            originals = workflow.sources(b, ROOT)[2]
+            onboard.check_edits(b, originals, edits)
+            docs.update(edits)
+        if action == "preview":
+            return docs
+        src, files, originals, skipped, size, digest = workflow.sources(b, ROOT)
+        check(
+            p.get("references")
+            == [f for f in originals if b["modes"][f] == "reference"],
+            "Classifications changed. Rebuild the draft.",
+        )
+        check(
+            b.get("preview") == docs,
+            "Review the updated draft before importing. Choose Back, then Continue.",
+        )
+    if action == "draft":
+        return {
+            "answer": ask(
+                "Draft a concise Markdown PRD and a recommended team, role prompts and workflow for this brief. No tools. Separate assumptions and suggestions from requirements.\n"
+                + b["brief"]
+            )
+        }
+    with LOCK:
+        if action == "library":
+            return stacks.library(ROOT)
+        states = list((ROOT / ".state").glob("*.json"))
+        if action == "import":
+            s = create(p, (src, files, originals, b["modes"], edits))
+        elif action == "create":
+            s = create(starter(b["name"], b["goal"], b["audience"], b["size"]))
+        elif not states:
+            s = create(
+                starter(
+                    "Atlas",
+                    "Plan a road trip with friends on a shared interactive map.",
+                    "Small groups of travelers",
+                    "Studio",
+                )
+            )
+            s["sample"] = True
+            atomic(
+                folder(s) / RULES,
+                s["docs"][RULES]
+                + "\n- [Project] Always request design approval for every change. — Based on one checkout review.\n",
+            )
+        else:
+            key = b.get("id") or states[0].stem
+            check(re.fullmatch("[a-f0-9]{32}", key))
+            s = json.loads(
+                (ROOT / ".state" / (key + ".json")).read_text(encoding="utf8")
+            )
+        checkpoint(s)
+        pending = scan(s)
+        if action in (
+            "save",
+            "stack",
+            "stackPreview",
+            "libraryEdit",
+            "resolve",
+            "approve",
+            "ask",
+            "flow",
+            "flowCheck",
+            "auditFlow",
+            "compare",
+            "rollback",
+        ):
+            check(
+                b["rev"] == s["rev"],
+                "Files changed. Refresh and review the latest version first.",
+            )
+            if action == "libraryEdit":
+                return stacks.edit_library(ROOT, atomic, s["p"], b)
+            if action in ("stack", "stackPreview"):
+                updated, title, selectedStack = stacks.change(s["p"], b, ROOT, validate)
+                if b["op"] == "activate":
+                    files = ("AGENTS.md", "docs/TEAM.md", "HANDOFF.md")
+                    check(
+                        not set(files).intersection(pending),
+                        "Review pending changes to the team, entry point or handoff first.",
+                    )
+                    generated = render(updated)
+                    preview = diffs(
+                        {f: s["docs"][f] for f in files},
+                        {f: generated[f] for f in files},
+                    )
+                    if action == "stackPreview":
+                        return dict(
+                            changes=preview,
+                            warnings=stacks.warnings(
+                                updated, workflow.graph_for(updated)
+                            ),
+                        )
+                    check(
+                        b.get("preview") == preview,
+                        "Review the stack changes before activation.",
+                    )
+                check(action == "stack", "Invalid preview operation.")
+                save(s, updated, title)
+            if action == "compare":
+                return restore_version(s, b)
+            if action == "rollback":
+                restore_version(s, b)
+            if action in ("flowCheck", "flow"):
+                check(
+                    PROCESS not in pending,
+                    "Review the pending process edit in Changes before publishing.",
+                )
+                proposed = workflow.process_text(b["flow"])
+                issues = workflow.impact(s, b["flow"], proposed)
+                if action == "flowCheck":
+                    return dict(
+                        diff=diffs(
+                            {PROCESS: s["docs"][PROCESS]}, {PROCESS: proposed}
+                        ).get(PROCESS, ""),
+                        issues=issues,
+                        proposed=proposed,
+                    )
+                check(
+                    b.get("preview") == proposed,
+                    "Review the current process before saving.",
+                )
+            if action == "flow":
+                proc = workflow.process_text(b["flow"])
+                save(s, {**s["p"], "flow": b["flow"], "process": proc})
+            if action == "save":
+                save(s, b["p"])
+            elif action == "approve":
+                check(b["file"] in review.EDITABLE and b["file"] in s["observed"])
+                resolve(s, b["file"], True, b["revision"])
+            elif action == "resolve":
+                check(b["file"] in pending)
+                resolve(s, b["file"], b["accept"], b.get("revision"))
+            pending = scan(s)
+        if action not in ("ask", "auditFlow"):
+            projects = {
+                x.stem: json.loads(x.read_text(encoding="utf8"))["p"]["name"]
+                for x in (ROOT / ".state").glob("*.json")
+            }
+            return dict(
+                **s,
+                projects=projects,
+                selectedStack=selectedStack if action == "stack" else None,
+                versions=versions(s),
+                flow=workflow.graph_for(s["p"]),
+                path=str(folder(s)),
+                pending=pending,
+                codex=bool(CODEX),
+            )
+    if action == "auditFlow":
+        docs = {f: s["docs"][f] for f in render(s["p"])}
+        for ref in b.get("include", []):
+            if ref in s["docs"]:
+                docs[ref] = s["docs"][ref]
+        if b.get("flow"):
+            docs[PROCESS] = workflow.process_text(b["flow"])
+        return workflow.audit(ask, docs, b.get("feedback", ""))
+    return review.review(s, pending, b, ask)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, data, kind="application/json", status=200):
+        self.send_response(status)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        )
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path not in (
+            "/",
+            "/app.js",
+            "/canvas.js",
+            "/stacks.js",
+            "/stacks.css",
+            "/process.js",
+            "/import.js",
+            "/guide.js",
+            "/guide.css",
+            "/workflow.css",
+            "/assistant.js",
+            "/markdown.js",
+            "/style.css",
+            "/icons.js",
+            "/inter.woff2",
+            "/mark.svg",
+        ):
+            return self.send_error(404)
+        file = WEB / ("index.html" if self.path == "/" else self.path[1:])
+        if file.parent != WEB or not file.is_file():
+            return self.send_error(404)
+        self.send(
+            file.read_bytes(),
+            {
+                ".html": "text/html",
+                ".js": "text/javascript",
+                ".css": "text/css",
+                ".woff2": "font/woff2",
+                ".svg": "image/svg+xml",
+            }.get(file.suffix, "text/plain"),
+        )
+
+    def do_POST(self):
+        host = f"127.0.0.1:{PORT}"
+        if (
+            self.path != "/api"
+            or self.headers.get("Host") != host
+            or self.headers.get("Origin") != "http://" + host
+            or self.headers.get("Content-Type") != "application/json"
+        ):
+            return self.send_error(403)
+        try:
+            length = int(self.headers["Content-Length"])
+            check(0 < length < 2000000)
+            self.send(json.dumps(api(json.loads(self.rfile.read(length)))).encode())
+        except Exception as e:
+            self.send(json.dumps({"error": str(e)}).encode(), status=400)
+
+
+if __name__ == "__main__":
+    print(f"Tenet http://127.0.0.1:{PORT}", flush=True)
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
