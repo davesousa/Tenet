@@ -322,3 +322,8 @@ dialog .comparisonBar button[aria-pressed=true] { color:white; background:var(--
   .originalView .gMap {min-height:0;}
 }
 dialog .comparisonBar button { transition: none; }
+.manualEdits { display:flex; margin-left:auto; gap:4px; }
+.readingOriginal .manualEdits { display:none; }
+@media(max-width:600px) {
+  .comparisonBar:has(.manualEdits) > span { display:none; }
+}

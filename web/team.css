@@ -510,6 +510,7 @@ html[data-theme="dark"] .teamSpace {
   gap: 16px;
 }
 .teamListHead {
+  flex-wrap: wrap;
   padding: 22px 0;
 }
 .teamListHead h2 {

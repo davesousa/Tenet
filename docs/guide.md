@@ -2,6 +2,14 @@
 
 [Back to Tenet](../README.md)
 
+## Undo a draft edit
+
+In Team or Process, use the curved arrows on the map toolbar or press **Ctrl+Z** to undo and **Ctrl+Shift+Z** or **Ctrl+Y** to redo. On Mac, use **⌘Z** and **⌘Shift+Z**. Undoing a deletion brings back the node, its settings and its connections. A new edit clears redo.
+
+Each stack and process keeps up to 40 draft changes in the current tab. Tenet caches recent steps across reloads when browser storage allows. Saving or discarding ends that history. For changes already saved to files, use **History** to compare versions before restoring.
+
+During import, the arrows beside the draft comparison toggle undo manual edits within the current section. Those steps last while the draft is open. Applying a new AI proposal starts a fresh edit history. **Undo AI edits** restores the previous proposal until the next manual change.
+
 ## First experiment
 
 1. Open Atlas → Review. The sample deliberately turns a one-time design review into a blanket approval gate.

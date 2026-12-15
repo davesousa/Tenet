@@ -279,6 +279,7 @@ function draw() {
   main.className =
     page === "Team" ? (view === "Map" ? "canvas" : "teamList") : "workspace";
   main.innerHTML = page === "Team" ? team() : section();
+  if (page === "Team") startTimeline();
   if ($("#world")) fit();
   paint();
 }
@@ -590,6 +591,8 @@ async function act(action) {
     return;
   }
   if (key.startsWith("team")) return teamAction(key, id);
+  if (key === "editUndo" || key === "editRedo")
+    return travelEdits(key === "editRedo");
   if (key.startsWith("stack")) return stackAction(key, id);
   if (key === "discardImport")
     return modal(

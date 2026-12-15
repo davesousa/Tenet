@@ -77,6 +77,32 @@ http.serve_forever()
     await page.reload();
     await page.waitForSelector("html.compact[data-theme=dark] .node");
     await action("collapse");
+    await action("child:1");
+    await page.fill("#editor [name=name]", "Accessibility reviewer");
+    await page.fill("#roleNotes", "Check tab order and screen reader labels.");
+    const snapshot = () => page.evaluate(() => structuredClone(currentTeam()));
+    const withWorker = await snapshot();
+    await action("dropNode");
+    await submit();
+    await closed();
+    assert.equal((await snapshot()).length, withWorker.length - 1);
+    await page.reload();
+    await action("editUndo");
+    assert.deepEqual(await snapshot(), withWorker);
+    await page.keyboard.press("Control+Shift+z");
+    assert.equal((await snapshot()).length, withWorker.length - 1);
+    await page.keyboard.press("Control+z");
+    assert.deepEqual(await snapshot(), withWorker);
+    await action("agent:1");
+    await action("dropNode");
+    await submit();
+    await closed();
+    await action("editUndo");
+    assert.deepEqual(await snapshot(), withWorker);
+    await action("teamDiscard");
+    await submit();
+    await closed();
+    assert.ok(await page.isDisabled('[data-act="editUndo"]'));
     await action("agent:1");
     await action("teamExpand");
     await page.fill("#roleNotes", "Review checkout before launch.");
@@ -94,11 +120,28 @@ http.serve_forever()
     await closed();
 
     await action("page:Process");
+    const chart = () => page.evaluate(() => structuredClone(steps()));
+    const originalChart = await chart();
+    await action("flowSelect:1");
+    await action("flowRemove");
+    await submit();
+    await closed();
+    const shortened = await chart();
+    assert.equal(shortened.length, originalChart.length - 1);
+    await action("editUndo");
+    assert.deepEqual(await chart(), originalChart);
+    await action("editRedo");
+    assert.deepEqual(await chart(), shortened);
+    await page.keyboard.press("Control+z");
+    assert.deepEqual(await chart(), originalChart);
     await page.locator(".stepCard").first().click();
     await action("flowExpand");
     await page.fill(".flowSide [name=detail]", "Confirm project intent.");
     await action("page:Changes");
     await action("resumeProcess");
+    await action("editUndo");
+    assert.deepEqual(await chart(), originalChart);
+    await action("editRedo");
     await action("flowSave");
     await title("Review process changes");
     assert.match(await page.innerText("dialog"), /Confirm project intent/);
@@ -301,6 +344,12 @@ http.serve_forever()
     await page.waitForSelector("[data-version=draft][aria-pressed=true]");
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.fill(".gEditor [name=title]", "Edited proposed step");
+    await page.keyboard.press("Control+z");
+    assert.notEqual(
+      await page.inputValue(".gEditor [name=title]"),
+      "Edited proposed step",
+    );
+    await page.click("[data-guide=manualRedo]");
     await page.fill("#question", "Preserve this question");
     await toggle("original");
     await page.locator(".originalView .gNode").nth(1).click();

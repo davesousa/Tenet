@@ -84,14 +84,14 @@ function team() {
     ${btn("teamSelect", "", "mouse-pointer-2", "", "Select and move roles")}
     ${btn("teamHand", "", "hand", "", "Pan canvas")}
     ${btn("teamList", "", "list", "", "List view")}
-    ${btn("arrange", "", "network", "", "Auto-arrange team")}</div>
+    ${btn("arrange", "", "network", "", "Auto-arrange team")}${historyButtons()}</div>
     <div id="stage" aria-label="Team map"><div id="world"></div></div>
     <div class="mapZoom teamDock">${btn("fit", "", "maximize", "", "Fit team")}
     ${btn("minus", "", "zoom-out", "", "Zoom out")}
     <button type="button" data-act="reset" id="pct" title="Reset zoom"></button>
     ${btn("plus", "", "zoom-in", "", "Zoom in")}
     ${btn("add", "", "plus", "", "Add role")}</div>`
-      : `<div class="teamListHead"><h2>Team</h2><span id="teamCount">${roleCount(currentTeam())}</span><div class="spacer"></div>${btn("teamMap", "Map", "network")}${btn("add", "Add role", "plus", "primary")}</div><div id="teamRows">${teamRows()}</div>`;
+      : `<div class="teamListHead"><h2>Team</h2><span id="teamCount">${roleCount(currentTeam())}</span><div class="spacer"></div>${historyButtons()}${btn("teamMap", "Map", "network")}${btn("add", "Add role", "plus", "primary")}</div><div id="teamRows">${teamRows()}</div>`;
   return `<div class="teamSpace ${view === "List" ? "listSpace" : ""} ${handMode ? "panMode" : ""}">${bar}
     <div id="teamEdits" class="teamDock">${editBar()}</div>
     ${outdated ? `<div class="teamConflict teamDock">Saved team changed. ${btn("teamConflict", "Review old draft")}</div>` : ""}
@@ -116,7 +116,8 @@ function editBar() {
   ${btn("teamReview", "Review changes", "", "primary")}`
     : "";
 }
-function updateTeam() {
+function updateTeam(input) {
+  recordEdit(input);
   const wasDirty = !!$("#teamEdits .primary");
   const saved = checkpointTeam();
   $("#teamEdits").innerHTML =
@@ -244,6 +245,7 @@ function scaleTo(value, px = 0, py = 0) {
   transform();
 }
 function storeLayout() {
+  recordEdit();
   try {
     localStorage.setItem(layoutKey, JSON.stringify(positions));
   } catch {
@@ -557,6 +559,7 @@ async function reviewTeam() {
   }
 }
 function discardTeam() {
+  clearTimeline();
   try {
     localStorage.removeItem(teamDraftKey());
   } catch {
@@ -645,6 +648,7 @@ function openEditor(id, parent, drop) {
       harness: "Inherit",
       thinking: "Inherit",
     });
+    storeLayout();
   }
   selected = id;
   const a = team.find((t) => t.id === id),
@@ -739,9 +743,9 @@ function openEditor(id, parent, drop) {
             ? "<p>Launch preference only. An active chat keeps its settings.</p>"
             : ""));
   }
-  function refresh() {
+  function refresh(input) {
     form.querySelector("[data-act^='child:']").hidden = !!a.multi;
-    updateTeam();
+    updateTeam(input);
     positionEditor();
   }
   setup();
@@ -769,7 +773,7 @@ function openEditor(id, parent, drop) {
       ["name", "prompt", "parent", "model", "harness", "thinking"].includes(k)
     ) {
       a[k] = e.target.value;
-      refresh();
+      refresh(e.target);
     }
   };
   form.onchange = (e) => {

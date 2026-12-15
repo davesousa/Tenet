@@ -548,6 +548,8 @@ function paintChat() {
 }
 
 let guidePane = "map";
+// Replacing the whole proposal starts a fresh set of manual edit histories.
+const importHistories = new WeakMap();
 function wireGuide(form) {
   const w = wizard,
     i = w.step,
@@ -561,6 +563,36 @@ function wireGuide(form) {
       .forEach((el) => (el.disabled = true));
   const error = (msg) => (form.querySelector("#error").textContent = msg);
   const redraw = () => importStep(i);
+  const section = i === 4 ? "prd" : guideKeys[i];
+  let edits;
+  function refreshEdits() {
+    if (!edits) return;
+    form.querySelector("[data-guide=manualUndo]").disabled = !edits.past.length;
+    form.querySelector("[data-guide=manualRedo]").disabled =
+      !edits.future.length;
+  }
+  if (section && !w.guideJob && !w.proposal) {
+    if (!importHistories.has(w.p)) importHistories.set(w.p, {});
+    const histories = importHistories.get(w.p);
+    edits = histories[section] ??= {
+      past: [],
+      future: [],
+      current: { value: structuredClone(w.p[section]), at },
+    };
+    edits.current.at = at;
+    form
+      .querySelector(".comparisonBar")
+      .insertAdjacentHTML(
+        "beforeend",
+        '<div class="manualEdits"><button type="button" data-guide="manualUndo" aria-label="Undo edit" title="Undo edit">' +
+          icon("undo-2") +
+          '</button><button type="button" data-guide="manualRedo" aria-label="Redo edit" title="Redo edit">' +
+          icon("redo-2") +
+          "</button></div>",
+      );
+    refreshEdits();
+    paint();
+  }
   function activatePane(pane) {
     guidePane = pane;
     form.querySelector(".guideGrid").dataset.pane = pane;
@@ -611,7 +643,11 @@ function wireGuide(form) {
         .then((r) => (box.textContent = r.body))
         .catch((e) => (box.textContent = e.message));
   }
-  function changed() {
+  function changed(input) {
+    if (edits) {
+      appendSnapshot(edits, { value: w.p[section], at: w.at }, input);
+      refreshEdits();
+    }
     delete w.applied;
     delete w.proposal;
     delete w.search;
@@ -633,7 +669,7 @@ function wireGuide(form) {
       n.routes[el.closest("[data-route]").dataset.route][k] =
         k === "to" ? Number(el.value) : el.value;
     else n[k] = el.value;
-    changed();
+    changed(el);
     $(".gMap").innerHTML = guideMap();
     $(".gEditor small").textContent = focusName();
     paintChat();
@@ -670,6 +706,26 @@ function wireGuide(form) {
   });
   form.onkeydown = (e) => {
     if (
+      edits &&
+      !w.guideJob &&
+      !e.isComposing &&
+      !e.altKey &&
+      (e.ctrlKey || e.metaKey) &&
+      /^[zy]$/i.test(e.key) &&
+      !form.classList.contains("readingOriginal") &&
+      !e.target.closest(".gChat")
+    ) {
+      e.preventDefault();
+      form
+        .querySelector(
+          e.shiftKey || e.key.toLowerCase() === "y"
+            ? "[data-guide=manualRedo]"
+            : "[data-guide=manualUndo]",
+        )
+        .click();
+      return;
+    }
+    if (
       e.target.id === "question" &&
       e.key === "Enter" &&
       !e.shiftKey &&
@@ -685,6 +741,17 @@ function wireGuide(form) {
     const [action, arg] = key.split(":");
     error("");
     try {
+      if (action === "manualUndo" || action === "manualRedo") {
+        const undo = action === "manualUndo";
+        const from = undo ? edits.past : edits.future;
+        if (!from.length || w.guideJob || w.proposal) return;
+        (undo ? edits.future : edits.past).push(edits.current);
+        edits.current = from.pop();
+        edits.field = null;
+        w.p[section] = structuredClone(edits.current.value);
+        w.at = edits.current.at;
+        return redraw();
+      }
       if (action === "pane") return activatePane(arg);
       if (action === "showDiff") {
         activatePane("chat");

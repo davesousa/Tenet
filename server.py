@@ -914,6 +914,7 @@ class Handler(BaseHTTPRequestHandler):
             "/",
             "/app.js",
             "/canvas.js",
+            "/edits.js",
             "/stacks.js",
             "/stacks.css",
             "/process.js",

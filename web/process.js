@@ -55,6 +55,7 @@ function processView() {
       ${btn("flowPan", "", "hand", "", "Pan map")}
       ${btn("flowOutline", "", "list-tree", "", "Browse steps and path checks")}
       ${btn("flowArrange", "", "network", "", "Auto-arrange steps")}
+      ${historyButtons()}
     </div>
     <div class="flowCommands">
     ${btn("flowSettings", "", "sliders-horizontal", "", "Intent and routing")}
@@ -124,6 +125,7 @@ function positionStepEditor() {
 }
 const flowResize = new ResizeObserver(positionStepEditor);
 function storeProcessLayout() {
+  recordEdit();
   if (flowDraft) return rememberCreator();
   try {
     localStorage.setItem(processLayoutKey(), JSON.stringify(flowPositions));
@@ -420,6 +422,7 @@ function flowPanel() {
         key === "to" ? Number(input.value) : input.value;
     else node[key] = input.value;
     if (key === "to") flowPanel();
+    recordEdit(input);
     rememberCreator();
     drawFlow();
   };
@@ -441,7 +444,6 @@ function editFlow() {
   return flowDraft;
 }
 function renderProcess() {
-  rememberCreator();
   refreshProcessBar();
   flowResize.disconnect();
   main.className = "processPage";
@@ -450,6 +452,8 @@ function renderProcess() {
   flowResize.observe($(".flowBody"));
   flowResize.observe($(".flowSide"));
   drawFlow(true);
+  recordEdit();
+  rememberCreator();
   flowPanel();
   paint();
 }
@@ -465,6 +469,7 @@ function preserveChart() {
     : null;
 }
 function resetFlow() {
+  timeline = null;
   priorChart = null;
   flowResize.disconnect();
   flowEditorOpen = false;
@@ -622,6 +627,7 @@ function processAction(key, id) {
       "Discard draft",
       () => {
         localStorage.removeItem(creatorKey());
+        clearTimeline();
         renderRail();
         const prev = processIndex;
         resetFlow();
@@ -744,6 +750,7 @@ function processAction(key, id) {
             for (let j = processIndex; j < specs().length; j++)
               localStorage.removeItem("flow-" + s.id + "-" + j);
           localStorage.removeItem(creatorKey());
+          clearTimeline();
           resetFlow();
           apply(state);
           processIndex = request.remove ? 0 : request.index;
