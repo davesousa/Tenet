@@ -705,7 +705,112 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
   const pending = "docs/RULES.md" in s.pending;
   const stale = result.rev !== s.rev;
   const locked = stale || pending || !!report.applied;
-  const editable = (t) => t.action === "edit" || t.action === "remove";
+  // Offer a scoped template choice only when the finding concerns startup work.
+  const startupFinding = (t) =>
+    t.action === "discuss" &&
+    s.startupOption &&
+    !s.p.focusedHandoff &&
+    (t.startup ??
+      (/\bhandoff\b/i.test([t.fix, t.unavailable, t.source].join(" ")) &&
+        /startup|onboard|milestone|linked files|initial|specialist|every request|planning|introduct/i.test(
+          [t.title, t.problem, t.fix, t.unavailable].join(" "),
+        )));
+  const handoff = (t) => startupFinding(t) && !("HANDOFF.md" in s.pending);
+  const ruleEdit = (t) => t.action === "edit" || t.action === "remove";
+  const editable = (t) => ruleEdit(t) || handoff(t);
+  function startupCard() {
+    return (
+      '<section class="auditStep"><strong>Suggested handoff for this project</strong><p>' +
+      esc(s.startupOption) +
+      "</p><small>Only the startup instructions change. Team settings, permission and tool warnings stay in place.</small></section>"
+    );
+  }
+  const questionFor = (t) =>
+    t.question?.trim() ||
+    "Should I prepare the recommended change for “" +
+      title(t) +
+      "”, or is there an exception I should preserve?";
+  const recommendation = (t) =>
+    t.fix?.trim() ||
+    t.replacement?.text ||
+    (t.action === "remove"
+      ? "Remove rule " + t.rule + " after reviewing its scope."
+      : "Keep the current wording until you confirm the scope. Ask AI to draft the smallest change to " +
+        (t.source || title(t)) +
+        ".");
+  function guide(t, chosen) {
+    const savedTurn = report.chats?.[report.current]?.history.at(-1);
+    if (savedTurn?.savedVersion)
+      return (
+        '<div class="auditNotice success">Saved ' +
+        esc(savedTurn.review.file) +
+        " in revision " +
+        esc(savedTurn.savedVersion) +
+        ". Run a fresh audit to check for remaining issues.</div>" +
+        button("discuss", "View discussion", "messages-square")
+      );
+    if (locked && (handoff(t) || report.applied?.includes(report.current)))
+      return report.applied?.includes(report.current) &&
+        report.files?.includes("HANDOFF.md")
+        ? "<p>Startup instructions were updated in HANDOFF.md. Open History to compare the saved version.</p>"
+        : "";
+    if (handoff(t))
+      return (
+        '<div class="auditStep"><strong>Next step · Limit startup work</strong><p>The extra work comes from HANDOFF.md. Keep milestone introductions for onboarding and planning. For everyday tasks, go straight to the request.</p>' +
+        (chosen
+          ? "<p>Included in your review. Check the full file changes before saving.</p>" +
+            button("toggle", "Remove from selection", "minus")
+          : button("toggle", "Include handoff fix", "plus", "primary")) +
+        '<p class="hint">Review selected edits below to see the exact changes. Nothing is written until you save.</p></div>' +
+        startupCard()
+      );
+    if (startupFinding(t))
+      return (
+        '<div class="auditNotice">Review the existing edit to HANDOFF.md first. Then run a new audit.' +
+        btn("page:Changes", "Review file changes") +
+        "</div>"
+      );
+    const thread = report.chats?.[report.current];
+    const last = thread?.history.at(-1);
+    return (
+      '<div class="auditStep"><strong>' +
+      (thread?.job
+        ? "AI is working on your answer"
+        : last?.review
+          ? "Next step · Review the proposed fix"
+          : last
+            ? "Continue this discussion"
+            : "Your input needed") +
+      "</strong><p>" +
+      esc(
+        last?.followup || (last ? last.answer.slice(0, 210) : questionFor(t)),
+      ) +
+      "</p>" +
+      button(
+        "discuss",
+        thread?.job
+          ? "Check AI reply"
+          : last
+            ? "Continue with AI"
+            : "Answer in chat",
+        "sparkles",
+        "primary",
+      ) +
+      button(
+        "later",
+        report.deferred?.includes(report.current)
+          ? "Reopen finding"
+          : "Leave for later",
+        "clock",
+      ) +
+      '<p class="hint">Your conversation stays with this finding. Saving other edits leaves it unchanged.</p></div>' +
+      (t.unavailable
+        ? "<details><summary>Why does this need follow-up?</summary><p>" +
+          esc(t.unavailable) +
+          "</p></details>"
+        : "")
+    );
+  }
   const count = items.filter(editable).length;
   const sources = result.reviewed || [...managedFiles, ...report.include];
   const omitted = refs.filter((f) => !sources.includes(f));
@@ -715,17 +820,23 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
     " · " +
     (r.focus || "General audit").slice(0, 58);
   const status = (t, i) =>
-    report.applied?.includes(i)
-      ? "Applied to file"
-      : !editable(t)
-        ? "Needs follow-up"
-        : report.applied
-          ? "Left unchanged"
-          : selected.includes(i)
-            ? "Selected for review"
-            : t.action === "remove"
-              ? "Removal proposed"
-              : "Edit proposed";
+    report.chats?.[i]?.history.at(-1)?.savedVersion
+      ? "Saved from chat"
+      : report.applied?.includes(i)
+        ? "Applied to file"
+        : !editable(t)
+          ? report.deferred?.includes(i)
+            ? "Left for later"
+            : "Needs follow-up"
+          : report.applied
+            ? "Left unchanged"
+            : selected.includes(i)
+              ? "Selected for review"
+              : t.action === "remove"
+                ? "Removal proposed"
+                : handoff(t)
+                  ? "Handoff option"
+                  : "Edit proposed";
   const button = (id, label, ic = "", cls = "", disable = false) =>
     '<button type="button" data-audit="' +
     id +
@@ -865,7 +976,7 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
               String(i + 1).padStart(2, "0") +
               " · " +
               status(t, i) +
-              (editable(t) ? " · Rule " + t.rule : "") +
+              (ruleEdit(t) ? " · Rule " + t.rule : "") +
               "</small><strong>" +
               esc(title(t)) +
               "</strong></button>",
@@ -899,8 +1010,10 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
       return (
         '<div class="auditNotice success">Saved ' +
         report.applied.length +
-        (report.applied.length === 1 ? " rule change" : " rule changes") +
-        " in docs/RULES.md · Revision " +
+        (report.applied.length === 1 ? " change" : " changes") +
+        " in " +
+        esc(report.files?.join(" and ") || "docs/RULES.md") +
+        " · Revision " +
         report.version +
         ". " +
         (items.length - report.applied.length) +
@@ -940,7 +1053,7 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
         "</h2>" +
         markdown(result.summary) +
         coverage() +
-        "<p>Each finding is independent. Only selected rule edits can be saved. Follow-up items have no automatic change.</p>" +
+        "<p>Each finding is independent. Only selected edits can be saved. Follow-up items have no automatic change.</p>" +
         button("setup", "Change focus & run a new audit", "scan-search") +
         button("forget", "Delete saved report", "trash-2", "flat");
     } else {
@@ -963,9 +1076,9 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
         esc(t.source) +
         "</p></div>" +
         "<h3>Recommendation</h3><p>" +
-        esc(t.fix) +
+        esc(recommendation(t)) +
         "</p>" +
-        (editable(t)
+        (ruleEdit(t)
           ? "<h3>" +
             (t.action === "edit" ? "Replace" : "Remove") +
             " rule " +
@@ -983,16 +1096,18 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
                   chosen ? "selectedEdit" : "ask",
                 )
               : "")
-          : '<div class="auditNotice"><strong>No edit included for this finding</strong><p>' +
-            esc(
-              t.unavailable ||
-                "This recommendation needs a separate decision or edits outside the rules file.",
-            ) +
-            "</p>Approving other findings will leave this item unchanged.</div>") +
+          : guide(t, chosen)) +
         '<div class="choices">' +
-        button("discuss", "Discuss with AI", "sparkles") +
-        (!editable(t)
-          ? button("focus", "Re-audit this issue", "scan-search")
+        (editable(t) || (locked && report.applied?.includes(i))
+          ? button("discuss", "Ask AI about this finding", "sparkles")
+          : "") +
+        (!editable(t) && !locked
+          ? button(
+              "focus",
+              "Run another audit on this issue",
+              "scan-search",
+              "flat",
+            )
           : "") +
         "</div>";
     }
@@ -1037,10 +1152,16 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
   }
   async function reviewSelected() {
     if (locked || !selected.length) return;
+    if (selected.some((j) => !items[j] || !editable(items[j]))) {
+      $("#error").textContent =
+        "An edit is no longer available. Start a new audit.";
+      return;
+    }
     project = structuredClone(s.p);
-    for (const edit of selected
-      .map((j) => items[j])
-      .sort((a, b) => b.rule - a.rule)) {
+    const includeHandoff = selected.some((j) => handoff(items[j]));
+    if (includeHandoff) project.focusedHandoff = true;
+    const rules = selected.map((j) => items[j]).filter(ruleEdit);
+    for (const edit of rules.sort((a, b) => b.rule - a.rule)) {
       if (edit.action === "edit")
         project.rules[edit.rule - 1] = edit.replacement;
       else project.rules.splice(edit.rule - 1, 1);
@@ -1053,9 +1174,14 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
       });
       if (!frame.isConnected || !dialog.open) return;
       preview = response.changes;
-      if (Object.keys(preview).length !== 1 || !("docs/RULES.md" in preview))
+      if (
+        Object.keys(preview).length !==
+          Number(includeHandoff) + Number(!!rules.length) ||
+        (rules.length && !("docs/RULES.md" in preview)) ||
+        (includeHandoff && !("HANDOFF.md" in preview))
+      )
         throw Error(
-          "The file changes no longer match these rules. Run a new audit.",
+          "The file changes no longer match your selection. Run a new audit.",
         );
     } catch (error) {
       frame
@@ -1069,9 +1195,11 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
     reviewing = true;
     index();
     detail.innerHTML =
-      '<div class="auditContent"><small>Final review · docs/RULES.md only</small><h2>Confirm ' +
+      '<div class="auditContent"><small>Final review · ' +
+      esc(Object.keys(preview).join(" and ")) +
+      "</small><h2>Confirm " +
       selected.length +
-      " rule " +
+      " " +
       (selected.length === 1 ? "change" : "changes") +
       "</h2><p>Only the edits below will be saved. All other documents stay unchanged.</p>" +
       items
@@ -1082,13 +1210,20 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
               " · " +
               esc(title(t)) +
               "</h3>" +
-              comparison(t)
+              (ruleEdit(t) ? comparison(t) : startupCard())
             : "",
         )
         .join("") +
-      '<details class="auditDiff"><summary>Exact file changes · docs/RULES.md</summary>' +
-      diff(preview["docs/RULES.md"]) +
-      "</details>" +
+      Object.entries(preview)
+        .map(
+          ([path, text]) =>
+            '<details class="auditDiff" open><summary>Exact file changes · ' +
+            esc(path) +
+            "</summary>" +
+            diff(text) +
+            "</details>",
+        )
+        .join("") +
       "<h3>Left unchanged · " +
       (items.length - selected.length) +
       "</h3>" +
@@ -1110,7 +1245,14 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
     foot.innerHTML =
       button("back", "Back to findings", "arrow-left") +
       '<div class="spacer"></div>' +
-      button("save", "Save RULES.md", "check", "primary");
+      button(
+        "save",
+        Object.keys(preview).length > 1
+          ? "Save both files"
+          : "Save " + Object.keys(preview)[0].split("/").pop(),
+        "check",
+        "primary",
+      );
     detail.focus();
     paint();
   }
@@ -1147,21 +1289,33 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
       return;
     }
     if (action === "review") return reviewSelected();
-    if (action === "discuss") {
-      if (JSON.parse(localStorage.getItem("tenet-chat-" + s.id) || "{}").job) {
-        $("#error").textContent =
-          "An AI response is pending. Open Ask AI to finish that conversation first.";
-        return;
+    if (action === "later") {
+      report.deferred ??= [];
+      if (report.deferred.includes(report.current))
+        report.deferred = report.deferred.filter((j) => j !== report.current);
+      else {
+        report.deferred.push(report.current);
+        report.current =
+          report.current + 1 < items.length ? report.current + 1 : -1;
+        filter = "all";
       }
-      return ask(
-        "",
-        "Help me resolve this rule audit finding. Explain what to change, where, and why. " +
-          t.problem +
-          " Evidence: " +
-          t.source +
-          " Recommendation: " +
-          t.fix,
-      );
+      draw();
+      return;
+    }
+    if (action === "discuss") {
+      report.chats ??= {};
+      const chat = (report.chats[report.current] ??= { history: [] });
+      if (!saveProgress()) return;
+      const finding = {
+        title: title(t),
+        problem: t.problem,
+        source: t.source,
+        fix: recommendation(t),
+        question: questionFor(t),
+        constraint: t.unavailable,
+        revision: result.rev,
+      };
+      return ask("", { chat, finding, persist, back: () => act("audit") });
     }
     if (action === "focus") {
       setup();
@@ -1178,8 +1332,9 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
         selected.some(
           (j) =>
             !editable(items[j]) ||
-            JSON.stringify(items[j].before) !==
-              JSON.stringify(s.p.rules[items[j].rule - 1]),
+            (ruleEdit(items[j]) &&
+              JSON.stringify(items[j].before) !==
+                JSON.stringify(s.p.rules[items[j].rule - 1])),
         )
       ) {
         $("#error").textContent = "Rule wording changed. Start a new audit.";
@@ -1194,6 +1349,7 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
           rev: result.rev,
           preview,
         });
+        report.files = Object.keys(preview);
         report.applied = [...selected];
         report.version = next.rev;
         report.current = -1;
@@ -1209,9 +1365,22 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
     }
     reviewing = false;
     if (action === "toggle" && !locked) {
+      $("#error").textContent = "";
       if (selected.includes(report.current))
         selected.splice(selected.indexOf(report.current), 1);
-      else selected.push(report.current);
+      else {
+        if (handoff(t)) {
+          const prior = selected.findIndex((j) => handoff(items[j]));
+          if (prior >= 0) {
+            $("#error").textContent =
+              "The same startup change is already selected under finding " +
+              (selected[prior] + 1) +
+              ". Review it there.";
+            return;
+          }
+        }
+        selected.push(report.current);
+      }
       draw(false);
       frame
         .querySelector('[data-audit="toggle"]')

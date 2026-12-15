@@ -116,8 +116,84 @@ http.serve_forever()
     await submit();
     await closed();
     assert.equal(await page.locator(".ruleLine").count(), before + 1);
+    await action("ask");
+    await page.fill(".conversation textarea", "Separate project question");
+    await page.keyboard.press("Escape");
     await action("audit");
     await title("Audit rules");
+    // Keep the decision and its replies together across navigation and reloads.
+    const decision = "Should QA own release tests or all tests?";
+    const auditAction = (key) =>
+      page.locator('[data-audit="' + key + '"]').click();
+    let received;
+    await page.route("**/api", async (route) => {
+      const req = route.request().postDataJSON();
+      if (req.action === "auditRules")
+        return route.fulfill({
+          json: {
+            state: "ready",
+            result: {
+              rev: req.rev,
+              summary: "One question",
+              findings: [
+                {
+                  title: "Release owner",
+                  kind: "Scope",
+                  source: "docs/PROCESS.md",
+                  problem: "No test owner",
+                  fix: "Assign release tests to QA.",
+                  action: "discuss",
+                  question: decision,
+                },
+              ],
+            },
+          },
+        });
+      if (req.action === "startChat") {
+        received = req;
+        return route.fulfill({
+          json: {
+            state: "ready",
+            result: {
+              rev: req.rev,
+              answer: "Open Process and select the release step.",
+              question: "Who handles a failed check?",
+              recommendation: "advice",
+            },
+          },
+        });
+      }
+      return route.continue();
+    });
+    await submit();
+    await page.getByText(decision, { exact: true }).waitFor();
+    await auditAction("discuss");
+    await title("Resolve finding");
+    await page.fill(".conversation textarea", "Release only");
+    await action("sendAI");
+    await page
+      .getByText("Who handles a failed check?", { exact: true })
+      .waitFor();
+    assert.equal(received.finding.question, decision);
+    assert.equal(received.question, "Release only");
+    await page.click("#backToAudit");
+    await auditAction("later");
+    await page.reload();
+    await action("page:Rules");
+    await action("audit");
+    await auditAction("0");
+    await auditAction("discuss");
+    await page
+      .getByText("Who handles a failed check?", { exact: true })
+      .waitFor();
+    await page.unroute("**/api");
+    await page.click("#backToAudit");
+    await auditAction("close");
+    await action("ask");
+    assert.equal(
+      await page.inputValue(".conversation textarea"),
+      "Separate project question",
+    );
     await page.keyboard.press("Escape");
     await action("page:Documents");
     await action("doc:0");

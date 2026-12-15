@@ -25,6 +25,56 @@ class WorkspaceTests(unittest.TestCase):
             dict(action=action, id=state["id"], rev=state["rev"], p=state["p"], **data)
         )
 
+    def legacy_project(self):
+        p = server.starter("Earlier project", "Example", "Users", "Solo")
+        del p["focusedHandoff"]
+        legacy = server.create(p)
+        return server.api(dict(action="load", id=legacy["id"]))
+
+    def test_new_project_uses_focused_startup(self):
+        self.assertIn(server.FOCUSED_STARTUP, self.sample["docs"]["HANDOFF.md"])
+        self.assertIsNone(self.sample["startupOption"])
+
+    def test_startup_option_is_scoped_previewed_and_persists(self):
+        state = self.legacy_project()
+        handoff = Path(state["path"]) / "HANDOFF.md"
+        old = handoff.read_text(encoding="utf8")
+        self.assertIn(server.DEFAULT_STARTUP, old)
+        self.assertEqual(state["startupOption"], server.FOCUSED_STARTUP)
+        state["p"]["focusedHandoff"] = True
+        preview = self.update(state, "savePreview")["changes"]
+        self.assertEqual(set(preview), {"HANDOFF.md"})
+        with self.assertRaisesRegex(ValueError, "Review"):
+            self.update(state)
+        self.assertEqual(handoff.read_text(encoding="utf8"), old)
+        state["p"]["rules"][0]["text"] = "Review checkout once"
+        with self.assertRaisesRegex(ValueError, "Review"):
+            self.update(state, preview=preview)
+        preview = self.update(state, "savePreview")["changes"]
+        self.assertEqual(set(preview), {"HANDOFF.md", server.RULES})
+        saved = self.update(state, preview=preview, source="audit")
+        self.assertIsNone(saved["startupOption"])
+        self.assertEqual(
+            handoff.read_text(encoding="utf8"),
+            old.replace(server.DEFAULT_STARTUP, server.FOCUSED_STARTUP),
+        )
+        saved["p"]["team"][0]["name"] = "Project lead"
+        result = self.update(saved)
+        self.assertIn(server.FOCUSED_STARTUP, result["docs"]["HANDOFF.md"])
+        self.assertIn(
+            server.FOCUSED_STARTUP, server.render(self.sample["p"])["HANDOFF.md"]
+        )
+
+    def test_handoff_preview_blocks_external_edits(self):
+        state = self.legacy_project()
+        state["p"]["focusedHandoff"] = True
+        preview = self.update(state, "savePreview")["changes"]
+        path = Path(state["path"]) / "HANDOFF.md"
+        path.write_text("External instructions", encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "Files changed"):
+            self.update(state, preview=preview)
+        self.assertEqual(path.read_text(encoding="utf8"), "External instructions")
+
     def test_review_before_writing_rules(self):
         state = self.update(self.sample, "resolve", file=server.RULES, accept=False)
         original = self.file.read_bytes()

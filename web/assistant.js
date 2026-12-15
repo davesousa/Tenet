@@ -8,25 +8,28 @@ function markdown(text) {
 }
 
 const unsavedChats = new Map();
-function ask(file, prompt) {
+function ask(file, audit) {
+  const finding = audit?.finding;
   const key = "tenet-chat-" + s.id;
   const chat =
+    audit?.chat ||
     unsavedChats.get(key) ||
     JSON.parse(localStorage.getItem(key) || '{"history":[]}');
   const files = [
     ...new Set([...Object.keys(s.docs), ...Object.keys(s.observed)]),
   ];
-  if (prompt) {
-    if (chat.job)
-      return toast(
-        "Wait for your current AI reply before discussing a finding.",
-      );
-    chat.question = [chat.question, prompt].filter(Boolean).join("\n\n");
-    chat.file = file || "";
-  }
   if (!chat.job && file) chat.file = file;
-  if (!chat.job && !chat.question && !file) chat.file = "";
+  if (!audit && !chat.job && !chat.question && !file) chat.file = "";
   function persist() {
+    if (audit) {
+      const ok = audit.persist();
+      const note = dialog.querySelector(".chatStorage");
+      if (note)
+        note.textContent = ok
+          ? ""
+          : "Storage full. Keep this conversation open.";
+      return;
+    }
     try {
       localStorage.setItem(key, JSON.stringify(chat));
       unsavedChats.delete(key);
@@ -42,11 +45,20 @@ function ask(file, prompt) {
   function display(launch = false) {
     const last = chat.history.at(-1);
     modal(
-      "Ask AI",
-      '<div class="conversation"><small>' +
+      audit ? "Resolve finding" : "Ask AI",
+      (audit
+        ? '<div class="findingBack"><button type="button" id="backToAudit">' +
+          icon("arrow-left") +
+          "Back to finding</button><small>" +
+          (chat.job
+            ? "Checking this finding…"
+            : "Your replies stay with this finding.") +
+          "</small></div>"
+        : "") +
+        '<div class="conversation"><small>' +
         esc(s.p.name) +
         ' · GPT-6.3 Astra High</small><div class="chatStorage warn" role="status"></div><div class="messages" role="log" aria-label="Project conversation">' +
-        (!chat.history.length && !chat.job
+        (!audit && !chat.history.length && !chat.job
           ? '<div class="chatStart">' +
             icon("sparkles") +
             '<h3>What would you like to know?</h3><p>Ask about a role, workflow or rule. You’ll review any proposal before it changes a file.</p><div class="choices">' +
@@ -59,7 +71,21 @@ function ask(file, prompt) {
               .join("") +
             "</div></div>"
           : "") +
+        (finding
+          ? '<section class="auditStep"><small>' +
+            esc(finding.source) +
+            "</small><h3>" +
+            esc(finding.title) +
+            "</h3><p>" +
+            esc(finding.fix) +
+            "</p><strong>" +
+            esc(finding.question) +
+            "</strong></section>"
+          : "") +
         dialogue(chat.history) +
+        (finding && last?.followup && !last.review && !chat.job
+          ? "<p><strong>" + esc(last.followup) + "</strong></p>"
+          : "") +
         (chat.job
           ? '<div class="talk"><p>' +
             esc(chat.question) +
@@ -102,13 +128,22 @@ function ask(file, prompt) {
           )
           .join("") +
         "</select></label>" +
-        btn("clearChat", "Clear chat", "trash-2", "flat") +
+        (audit ? "" : btn("clearChat", "Clear chat", "trash-2", "flat")) +
         "</div>" +
-        '<textarea placeholder="Ask anything about this project…" aria-label="Message">' +
+        (audit && !chat.job && !last
+          ? '<div class="choices"><button type="button">Use the recommendation and prepare a fix for review.</button><button type="button">Explain the trade-offs first.</button></div>'
+          : "") +
+        '<textarea placeholder="' +
+        (audit
+          ? "Type your answer or choose a reply above…"
+          : "Ask anything about this project…") +
+        '" aria-label="Message">' +
         esc(chat.job ? "" : chat.question) +
         '</textarea><div class="gBar"><small>' +
         (chat.job
-          ? "Reopen Ask AI to resume this reply."
+          ? audit
+            ? "Return to this finding to resume."
+            : "Reopen Ask AI to resume this reply."
           : "Codex receives relevant project text, changes, recent activity and chat. Shift+Enter adds a line.") +
         "</small>" +
         btn("sendAI", chat.error ? "Retry" : "Send", "arrow-up", "primary") +
@@ -118,6 +153,7 @@ function ask(file, prompt) {
       log = box.querySelector(".messages"),
       input = box.querySelector("textarea"),
       pick = box.querySelector("select");
+    if (audit) $("#backToAudit").onclick = audit.back;
     log.scrollTop = log.scrollHeight;
     persist();
     if (chat.job) {
@@ -128,6 +164,7 @@ function ask(file, prompt) {
         box,
         {
           job: chat.job,
+          finding,
           file: chat.file,
           question: chat.question,
           history: chat.history
@@ -147,6 +184,7 @@ function ask(file, prompt) {
               question: chat.question,
               file: chat.file,
               answer: r.answer,
+              followup: r.question,
               review: r.recommendation === "advice" ? null : r,
             });
             chat.question = "";
@@ -174,13 +212,14 @@ function ask(file, prompt) {
           input.focus();
         }),
     );
-    box.querySelector("[data-act=clearChat]").onclick = () => {
-      if (confirm("Clear this project’s chat in this browser?")) {
-        localStorage.removeItem(key);
-        unsavedChats.delete(key);
-        ask();
-      }
-    };
+    if (!audit)
+      box.querySelector("[data-act=clearChat]").onclick = () => {
+        if (confirm("Clear this project’s chat in this browser?")) {
+          localStorage.removeItem(key);
+          unsavedChats.delete(key);
+          ask();
+        }
+      };
     const reviewButton = box.querySelector("[data-act=reviewChat]");
     if (reviewButton)
       reviewButton.onclick = () => {
@@ -190,9 +229,13 @@ function ask(file, prompt) {
         }
         showReview(
           last.review,
-          last.reviewRequest || last.question,
+          last.reviewRequest ||
+            (finding
+              ? JSON.stringify(finding) + "\n" + last.question
+              : last.question),
           last,
           persist,
+          audit,
         );
       };
     function send() {
@@ -208,7 +251,7 @@ function ask(file, prompt) {
   }
   display();
 }
-function showReview(r, request, turn, persist) {
+function showReview(r, request, turn, persist, audit) {
   const { file, recommendation, line } = r;
   const source = s.observed[file] || "",
     lines = source.split("\n"),
@@ -223,6 +266,9 @@ function showReview(r, request, turn, persist) {
       esc(file) +
       (actionable ? " · Line " + line + " · Proposed only" : "") +
       "</small>" +
+      (audit
+        ? '<p class="warn">Saving this file creates a new revision. Other audit selections stay in the old report and will need a fresh audit before saving.</p>'
+        : "") +
       markdown(r.answer) +
       (actionable
         ? `<div class="reviewBox"><h3>Recommended · ${names[choice]}</h3><div class="options">${Object.entries(
@@ -254,12 +300,13 @@ function showReview(r, request, turn, persist) {
       persist();
       apply(state);
       toast("Saved " + file);
+      if (audit) audit.back();
     },
   );
   const form = dialog.querySelector("form"),
     feedback = form.elements.feedback;
   const replacement = form.querySelector("#replacement textarea");
-  form.querySelector("[data-act=backChat]").onclick = () => ask();
+  form.querySelector("[data-act=backChat]").onclick = () => ask("", audit);
   function remember() {
     turn.reviewDraft = {
       choice,
@@ -364,7 +411,7 @@ function showReview(r, request, turn, persist) {
         turn.reviewRequest = question;
         delete turn.reviewDraft;
         persist();
-        showReview(result, question, turn, persist);
+        showReview(result, question, turn, persist, audit);
       }
     } catch (e) {
       progress.textContent = e.message;

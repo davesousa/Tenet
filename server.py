@@ -137,6 +137,7 @@ def starter(name, goal, audience, size):
     return {
         "name": name,
         "team": team,
+        "focusedHandoff": True,
         "rules": [
             {
                 "scope": "Project",
@@ -165,6 +166,7 @@ def validate(p):
         )
 
     line(p["name"])
+    check(isinstance(p.get("focusedHandoff", False), bool))
     stacks.validate_slots(p["team"])
     ids = {a["id"]: a for a in p["team"]}
     check(
@@ -203,7 +205,18 @@ def validate(p):
     check(p["prd"].strip() and p["process"].strip())
 
 
+DEFAULT_STARTUP = "Read AGENTS.md and its linked files. Summarize the goal, name the owner of the first milestone and propose one verifiable first step."
+FOCUSED_STARTUP = (
+    "Classify the request first. Read AGENTS.md and the required core documents. "
+    "Consult only specialist references relevant to the request. "
+    "Only for project onboarding or explicit planning, summarize the goal, name the "
+    "first milestone owner and propose one verifiable first step. "
+    "Otherwise address the request directly."
+)
+
+
 def render(p):
+    startup = FOCUSED_STARTUP if p.get("focusedHandoff") else DEFAULT_STARTUP
     validate(p)
     names = {a["id"]: a["name"] for a in p["team"]}
     root = next(a for a in p["team"] if not a["parent"])
@@ -259,7 +272,7 @@ Keep task-specific requests local to the task. {routing}
         "docs/TEAM.md": "\n\n".join(team) + "\n",
         PRD: p["prd"],
         PROCESS: p["process"],
-        "HANDOFF.md": f"Act as {root['name']} for {p['name']}. {stacks.policy(p)} Keep the active chat’s harness, model and thinking level regardless of any launch preference. Read AGENTS.md and its linked files. Summarize the goal, name the owner of the first milestone and propose one verifiable first step. Flag missing permissions or unavailable tools before relying on them.\n",
+        "HANDOFF.md": f"Act as {root['name']} for {p['name']}. {stacks.policy(p)} Keep the active chat’s harness, model and thinking level regardless of any launch preference. {startup} Flag missing permissions or unavailable tools before relying on them.\n",
     }
 
 
@@ -426,6 +439,11 @@ def diffs(before, after):
 
 def project_updates(s, p):
     before = render(s["p"])
+    if p.get("focusedHandoff", False) != s["p"].get("focusedHandoff", False):
+        check(
+            before["HANDOFF.md"] == s["docs"]["HANDOFF.md"],
+            "This project uses a different handoff. Review its instructions before replacing them.",
+        )
     if s["p"]["team"] != p["team"] or s["p"].get("stack") != p.get("stack"):
         for name in ("docs/TEAM.md", "HANDOFF.md", "AGENTS.md"):
             before[name] = s["docs"][name]
@@ -763,13 +781,16 @@ def api(b):
                     and b["p"]["process"] == s["p"]["process"],
                     "Review process changes in the process editor.",
                 )
-                if action == "savePreview" or "preview" in b:
+                handoff_changed = b["p"].get("focusedHandoff", False) != s["p"].get(
+                    "focusedHandoff", False
+                )
+                if action == "savePreview" or "preview" in b or handoff_changed:
                     updates = project_updates(s, b["p"])
                     changes = diffs(s["docs"], {**s["docs"], **updates})
                     if action == "savePreview":
                         return dict(changes=changes)
                     check(
-                        b["preview"] == changes,
+                        b.get("preview") == changes,
                         "Review the updated file changes again.",
                     )
                 title = "Updated in Tenet"
@@ -781,6 +802,12 @@ def api(b):
                     )
                 elif b["p"]["prd"] != s["p"]["prd"]:
                     title = "Edited project brief"
+                if handoff_changed:
+                    title = (
+                        "Updated handoff and rules"
+                        if b["p"]["rules"] != s["p"]["rules"]
+                        else "Updated handoff instructions"
+                    )
                 save(s, b["p"], title)
             elif action == "approve":
                 check(b["file"] in review.EDITABLE and b["file"] in s["observed"])
@@ -814,6 +841,9 @@ def api(b):
                 flow=processes.collection(s["p"])[0]["flow"],
                 path=str(folder(s)),
                 pending=pending,
+                startupOption=FOCUSED_STARTUP
+                if DEFAULT_STARTUP in s["docs"].get("HANDOFF.md", "")
+                else None,
                 codex=bool(CODEX),
             )
     if action == "auditFlow":

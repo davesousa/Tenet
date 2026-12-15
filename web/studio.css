@@ -657,3 +657,29 @@ html[data-theme="dark"] .auditFrame {
     min-width: 0;
   }
 }
+
+.auditStep {
+  padding: 18px 20px;
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  background: var(--wash);
+  margin: 20px 0;
+}
+.auditStep + .auditStep {
+  background: var(--panel);
+  border-color: var(--line);
+}
+.auditStep .hint,
+.auditStep small,
+.findingBack small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.findingBack {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}

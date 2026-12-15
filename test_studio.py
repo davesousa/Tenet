@@ -170,9 +170,50 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(set(result["reviewed"]), set(self.s["docs"]) - {"private.md"})
         for finding in result["findings"][1:]:
             self.assertTrue(finding["unavailable"])
+            self.assertTrue(finding["fix"].strip())
+            self.assertTrue(finding["question"].strip())
         self.assertEqual(result["findings"][0]["before"], self.s["p"]["rules"][0])
         self.assertEqual(path.read_bytes(), original)
         self.assertEqual(result["rev"], self.s["rev"])
+
+    def test_finding_question_reaches_dedicated_conversation(self):
+        def audit(prompt, schema):
+            self.assertIn(
+                "question", schema["properties"]["findings"]["items"]["required"]
+            )
+            return json.dumps(
+                {
+                    "summary": "One decision",
+                    "findings": [
+                        {
+                            "title": "Owner for release tests",
+                            "fix": "Assign release tests to QA.",
+                            "question": "Should QA own release tests or all tests?",
+                            "action": "discuss",
+                            "rule": 0,
+                        }
+                    ],
+                }
+            )
+
+        item = review.audit_rules(self.s, {}, {}, audit)["findings"][0]
+
+        def respond(prompt, schema):
+            self.assertIn("Should QA own release tests or all tests?", prompt)
+            self.assertIn("Release only", prompt)
+            return json.dumps(
+                {
+                    "file": "",
+                    "line": 0,
+                    "answer": "Open Process.",
+                    "recommendation": "advice",
+                }
+            )
+
+        result = review.chat(
+            self.s, {}, {"finding": item, "question": "Release only"}, respond
+        )
+        self.assertEqual(result["answer"], "Open Process.")
 
     def test_rule_audit_optional_focus(self):
         def fake(prompt, schema):
