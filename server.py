@@ -1,3 +1,5 @@
+import folders
+import processes
 import import_jobs
 import stacks
 import workflow, onboard
@@ -18,8 +20,12 @@ from pathlib import Path
 
 # Continue opening pre-rename workspaces in place.
 legacy_home = Path.home() / "AgentSwarm"
-default_home = legacy_home if (legacy_home / ".state").is_dir() else Path.home() / "TenetProjects"
-ROOT = Path(os.getenv("TENET_HOME") or os.getenv("SWARM_HOME") or default_home).resolve()
+default_home = (
+    legacy_home if (legacy_home / ".state").is_dir() else Path.home() / "TenetProjects"
+)
+ROOT = Path(
+    os.getenv("TENET_HOME") or os.getenv("SWARM_HOME") or default_home
+).resolve()
 WEB = Path(__file__).parent / "web"
 LOCK = threading.Lock()
 CODEX = shutil.which("codex")
@@ -459,6 +465,9 @@ def resolve(s, f, accept, revision=None):
                     p["rules"].append(dict(zip(("scope", "text", "why"), m.groups())))
             else:
                 p["prd" if f == PRD else "process"] = current
+            if f == PROCESS and p.get("workflows"):
+                p["workflows"] = processes.parse(current, p)
+                p["flow"] = p["workflows"][0]["flow"]
             validate(p)
             if revision is not None:
                 atomic(folder(s) / f, current)
@@ -496,15 +505,16 @@ def resolve(s, f, accept, revision=None):
     )
 
 
+def codex_timeout(schema):
+    fields = (schema or {}).get("properties", {})
+    return 900 if "flow" in fields or "findings" in fields else 240
+
+
 def ask(prompt, schema=None):
     try:
         return run_codex(prompt, schema)
     except subprocess.TimeoutExpired:
-        duration = (
-            "15 minutes"
-            if schema and "flow" in schema.get("properties", {})
-            else "4 minutes"
-        )
+        duration = f"{codex_timeout(schema) // 60} minutes"
         raise ValueError(
             f"Codex did not finish within {duration}. No changes were applied. Retry or reduce the selected source material."
         ) from None
@@ -539,7 +549,7 @@ def run_codex(prompt, schema=None):
             cwd=tmp,
             input=prompt.encode(),
             capture_output=True,
-            timeout=900 if schema and "flow" in schema.get("properties", {}) else 240,
+            timeout=codex_timeout(schema),
         )
         check(
             result.returncode == 0 and out.exists(),
@@ -566,6 +576,14 @@ def api(b):
         return catalog()
     if action == "role":
         return {"answer": ask(review.role_prompt(b))}
+    if action == "pickFolder":
+        return folders.pick(b.get("initial", ""))
+    if action == "matchFolder":
+        return {
+            "paths": folders.matches(
+                b["name"], b["entries"], folders.locations(b.get("recent", []))
+            )
+        }
     if action == "inspect":
         return workflow.inspect(b["path"], ROOT)
     if action == "readSource":
@@ -643,6 +661,9 @@ def api(b):
             "flow",
             "flowCheck",
             "auditFlow",
+            "auditRules",
+            "startChat",
+            "interview",
             "compare",
             "rollback",
         ):
@@ -669,7 +690,12 @@ def api(b):
                         return dict(
                             changes=preview,
                             warnings=stacks.warnings(
-                                updated, workflow.graph_for(updated)
+                                updated,
+                                [
+                                    n
+                                    for w in processes.collection(updated)
+                                    for n in w["flow"]
+                                ],
                             ),
                         )
                     check(
@@ -687,8 +713,10 @@ def api(b):
                     PROCESS not in pending,
                     "Review the pending process edit in Changes before publishing.",
                 )
-                proposed = workflow.process_text(b["flow"])
-                issues = workflow.impact(s, b["flow"], proposed)
+                updated, issues = processes.prepare(s, b)
+                proposed = updated["process"]
+                if not b.get("remove"):
+                    issues += workflow.impact(s, b["flow"], proposed)
                 if action == "flowCheck":
                     return dict(
                         diff=diffs(
@@ -702,9 +730,13 @@ def api(b):
                     "Review the current process before saving.",
                 )
             if action == "flow":
-                proc = workflow.process_text(b["flow"])
-                save(s, {**s["p"], "flow": b["flow"], "process": proc})
+                save(s, updated, "Updated project processes")
             if action == "save":
+                check(
+                    b["p"].get("workflows") == s["p"].get("workflows")
+                    and b["p"]["process"] == s["p"]["process"],
+                    "Review process changes in the process editor.",
+                )
                 save(s, b["p"])
             elif action == "approve":
                 check(b["file"] in review.EDITABLE and b["file"] in s["observed"])
@@ -713,6 +745,18 @@ def api(b):
                 check(b["file"] in pending)
                 resolve(s, b["file"], b["accept"], b.get("revision"))
             pending = scan(s)
+        if action in ("startChat", "interview", "auditRules"):
+
+            def work():
+                if action == "auditRules":
+                    return review.audit_rules(s, pending, b, ask)
+                if action == "interview":
+                    return processes.interview(s, b, ask)
+                return review.chat(s, pending, b, ask)
+
+            return import_jobs.handle(
+                ROOT, {**b, "action": "startImport"}, atomic, work
+            )
         if action not in ("ask", "auditFlow"):
             projects = {
                 x.stem: json.loads(x.read_text(encoding="utf8"))["p"]["name"]
@@ -723,7 +767,7 @@ def api(b):
                 projects=projects,
                 selectedStack=selectedStack if action == "stack" else None,
                 versions=versions(s),
-                flow=workflow.graph_for(s["p"]),
+                flow=processes.collection(s["p"])[0]["flow"],
                 path=str(folder(s)),
                 pending=pending,
                 codex=bool(CODEX),
@@ -733,7 +777,13 @@ def api(b):
         for ref in b.get("include", []):
             if ref in s["docs"]:
                 docs[ref] = s["docs"][ref]
-        if b.get("flow"):
+        if b.get("spec"):
+            docs["Selected workflow"] = dict(settings=b["spec"], flow=b["flow"])
+            b["feedback"] = (
+                "Audit and return ONLY the selected workflow. Check for conflict with the other processes. Intent is a scoped preference. "
+                + b.get("feedback", "")
+            )
+        elif b.get("flow"):
             docs[PROCESS] = workflow.process_text(b["flow"])
         return workflow.audit(ask, docs, b.get("feedback", ""))
     return review.review(s, pending, b, ask)
@@ -761,6 +811,8 @@ class Handler(BaseHTTPRequestHandler):
             "/process.js",
             "/import.js",
             "/guide.js",
+            "/studio.js",
+            "/studio.css",
             "/guide.css",
             "/workflow.css",
             "/assistant.js",

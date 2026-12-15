@@ -5,7 +5,7 @@
 ## First experiment
 
 1. Open Atlas → Changes. The sample deliberately turns a one-time design review into a blanket approval gate.
-2. Choose **Ask Codex** on the pending change. Ask for a recommendation. Try adding “Only the checkout screen needs one review before launch” and choose **Revise with Codex**. Inspect the final file and approve the wording you want.
+2. Choose **Ask AI** on the pending change. Ask for a recommendation. Try adding “Only the checkout screen needs one review before launch” and choose **Revise with Codex**. Inspect the final file and approve the wording you want.
 3. Check Rules, Documents and Activity. The broader proposal should survive only in the history. Try editing an agent's model and verify the team file.
 4. Use the project selector to create a separate Lean project. Review the starter rules, role prompts and brief before copying Handoff into a fresh session.
 
@@ -24,7 +24,7 @@ Activate shows the proposed changes to the entry point, team guide and handoff. 
 
 ## AI model and import recovery
 
-All built-in AI actions request GPT-6.3 Astra with high reasoning through Codex CLI. This does not change the global CLI configuration, parent chat or worker preferences. The timeout for process and import audits is 15 minutes. Other AI calls retain the four-minute limit.
+All built-in AI actions request GPT-6.3 Astra with high reasoning through Codex CLI. This does not change the global CLI configuration, parent chat or worker preferences. The timeout for process creation, audits and import guidance is 15 minutes. Other AI calls retain the four-minute limit.
 
 The browser saves one import draft, including selections, local paths, context and generated edits, in local storage. Resume it from Import existing project in the same browser or reload the wizard. During the AI review the local server keeps processing even if the browser disconnects. It stores a temporary job record and result in .imports until the browser receives it. A server restart during an unfinished review requires a retry. No retry is automatically billed. A completed import clears the draft. To abandon an idle draft, choose Discard draft from the resume screen. Avoid refreshing during the final copy step.
 
@@ -37,9 +37,15 @@ The browser saves one import draft, including selections, local paths, context a
 - At page load the server reads model identifiers, display names and thinking choices from local T3 provider caches. A bundled catalog is available when local caches are absent. OpenCode is restricted to Vercel DeepSeek Pareto and Meta Muse Ember suggestions. Manual entry remains available. Catalog listings do not guarantee account access.
 - **Improve with AI** sends the role name, notes, parent and direct report names to Codex. Review the draft, use or dismiss it, and save the team to publish the prompt to the team file.
 
-## Guided review
+## Ask AI and rule audits
 
-Ask Codex can recommend keeping, editing or removing one line of the rules, process or PRD per review. Other files receive advice only. A follow-up sends the previous proposal with your input. Approval resolves the entire selected file, including other pending lines shown in the preview. If the project changed in the meantime, refresh and review again. Rejected or superseded proposals do not edit files.
+Ask AI opens a browser-local conversation per project. Press Enter to send, Shift+Enter for a new line. Attach an optional tracked document, or open chat from Documents or Changes. Reopen Ask AI to resume a pending response. Clear chat removes the local conversation.
+
+Tenet sends the question, project filenames, recent conversation, excerpts of current documents (up to 120,000 numbered characters), pending differences (up to 18,000 characters) and recent activity (up to 8,000 characters) to Codex. Attachments receive priority. Long references may be excerpted and keyword matches may miss relevant files. Review citations and distinguish pending edits from approved rules.
+
+Request a specific correction to review a single rule, brief or legacy process line. Approval resolves the entire selected file including other pending lines shown in the preview. Named workflows use the process editor for structural changes. Advice alone never edits files.
+
+Rules → Audit rules accepts an optional focus and optional reference documents. The AI receives the six approved documents, included references and corresponding pending differences. Local checks are available without AI. Reopen Audit rules to resume a running audit. Select suggested edits, review the proposed replacements or removals, then approve to save only the rule file. Resolve pending rule changes first. Uncertain decisions and changes outside the rules remain suggestions.
 
 ## Where things live
 
@@ -61,11 +67,19 @@ By default each project gets its own new folder under `~/TenetProjects`. Set TEN
 - External edits are already visible to agents on disk until reviewed. Changes shows observed differences against the approved snapshot. It can miss intermediate saves. Observation time and file content cannot establish the author, intent or exact edit time.
 - Restore replaces a file with approved text. Generated routing and team files are edited via their sources. New Markdown files can be tracked. Activity contains local diffs, including rejected text. Treat it as sensitive, editable local data. Avoid concurrent writes during a save. There is no multi-file transaction or enforcement layer.
 - The rule audit searches for broad language, repetition and possible directives elsewhere. It can miss paraphrases and flag harmless text. No access to T3 transcripts, no live agent execution, no MCP requirement.
-- Optional Codex actions use the installed signed-in CLI in ephemeral read-only mode. Draft sends form data. Ask sends the question and up to 45,000 characters from approved docs, pending differences and the ten latest events. These actions use the configured provider and may consume account usage. Keep private material out of those requests. No AI request runs during ordinary local edits.
+- Optional Codex actions use the installed signed-in CLI in ephemeral read-only mode. Draft sends form data. See [Ask AI and rule audits](#ask-ai-and-rule-audits) for chat and audit context. These actions use the configured provider and may consume account usage. Keep private material out of those requests. No AI request runs during ordinary local edits.
 
 ## Verification
 
 Run `python -m unittest -v`. Tests use temporary folders. Browser checks covered the Atlas graph, switching views, role editing, project creation, document updates and outside-change review. A synthetic prompt verified connectivity with Codex CLI 0.177.4. The next question is whether the written handoff improves actual delegation in a fresh project.
+
+## Process creator
+
+The process selector lists the default workflow and any specialists. Viewing a chart does not activate it for every request. Each named workflow has an intent, trigger, skip condition and handoff in the same docs/PROCESS.md. The first is the fallback. Tell agents which specialist to use through those fields. Tenet does not execute work or automatically enforce routing.
+
+Use New process or Rebuild with AI. Set priorities with the presets, sliders or your own wording. The interview receives the six approved documents, intent, recent answers and any draft chart. Continue the interview for one question at a time or generate when ready. Review assumptions in Creator notes, adjust the chart or ask for revisions. Review changes shows the exact file diff. Only Save process publishes it.
+
+AI interviews and their charts are saved in this browser per project. Resume from Process after refreshing. If the approved revision changed, copy useful answers and start a fresh interview. Manual-only drafts are temporary. The process selector can save a named template locally for other projects. Reusing the same name replaces that template. Review owner names and project-specific wording when copying.
 
 ## Process map and audit
 
@@ -75,7 +89,9 @@ A local check flags unreachable steps, paths with no finish, missing branch labe
 
 ## Importing an existing project
 
-1. Open the project selector and choose Import existing project. Enter an absolute path outside Tenet storage. Use a trusted local project and avoid changing it during import.
+The native picker uses Python Tk on the desktop running Tenet. Some browsers hide the full path when you drop a folder. Tenet can compare up to 100 top-level names with folders in common locations and recent project directories. A match is a suggestion. Verify the path before scanning or use the picker for other locations. The last ten successful scan paths stay in this browser.
+
+1. Open the project selector and choose Import existing project. Click Choose a folder, drop a single folder or paste an absolute path outside Tenet storage. Check the displayed path before scanning. Use a trusted local project and avoid changing it during import.
 2. The local inventory examines UTF-8 Markdown (.md, .markdown, .mdx) up to 1 MB per file. Review flags are heuristics, including false positives in historical files. Open a filename to inspect its source. Confirm which originals to rewrite, keep as references, or archive only. The six reserved managed paths must be rewritten.
 3. Check the AI selection before using Codex. Only selected document text, reference paths and owner feedback are included in the onboarding prompt. The limit is 155,000 serialized characters. Manual setup does not infer existing requirements. It starts from one role and an editable template.
 4. Review the proposed process, team, rules, product brief and six generated documents. Create working copy verifies the source inventory and preview, then creates a new folder. Source files are never edited. A changed inventory needs a fresh scan.
@@ -84,6 +100,8 @@ A local check flags unreachable steps, paths with no finish, missing branch labe
 ## Full-screen onboarding guide
 
 Select a process or team node, rule, document or audit finding. The middle panel edits the draft. Highlight a passage and choose **Ask about selection**, or use **Explain & trace**. **Remove everywhere** prepares a question you can refine before sending. Ask for a recommendation, review the proposed file diffs, then revise, discard or apply them together. **Undo AI edits** restores the last application until you edit the draft again. Manual removal affects only the selected item and its links.
+
+After a recommendation, choose Prepare recommended changes to request a proposal. Look for the pending reply in chat. Apply to draft shows affected files and highlights added and updated nodes. Removed items appear in the summary. Renames can appear as a removal and an addition.
 
 The guide receives the selected Markdown sources, current draft and generated text, initial audit, owner context, current question, last 12 exchanges and any pending diff. The combined input limit is 270,000 serialized characters. The browser saves the draft and conversation locally. A running question can be resumed after refresh. After a reply, a local literal search checks suggested terms in generated files and all retained references. It can miss synonyms. Include additional matching references explicitly and ask again. Archived history and code stay outside the search.
 

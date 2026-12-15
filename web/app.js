@@ -172,7 +172,7 @@ const pages = {
 function draw() {
   const count = Object.keys(s.pending).length;
   $("header").innerHTML =
-    `<div class="brand"><img width="32" height="32" src="/mark.svg" alt="">Tenet</div><span class="bar"></span><button data-act="projects" class="selector"><span class="projectIcon">${icon("layers-3")}</span><strong>${esc(s.p.name)}</strong>${icon("chevrons-up-down")}</button><div class="spacer"></div>${btn("refresh", "Saved locally", "hard-drive", "flat status", "Scan project files")}${btn("ask", "Ask Codex", "sparkles", "ask", "Ask Codex · GPT-6.3 Astra · High")}${btn("handoff", "Handoff", "arrow-up-right", "handoff")}`;
+    `<div class="brand"><img width="32" height="32" src="/mark.svg" alt="">Tenet</div><span class="bar"></span><button data-act="projects" class="selector"><span class="projectIcon">${icon("layers-3")}</span><strong>${esc(s.p.name)}</strong>${icon("chevrons-up-down")}</button><div class="spacer"></div>${btn("refresh", "Saved locally", "hard-drive", "flat status", "Scan project files")}${btn("ask", "Ask AI", "sparkles", "ask", "Ask AI · GPT-6.3 Astra · High")}${btn("handoff", "Handoff", "arrow-up-right", "handoff")}`;
   $("nav").innerHTML =
     Object.entries(pages)
       .map(
@@ -322,7 +322,7 @@ function section() {
         const canAccept = !["AGENTS.md", "docs/TEAM.md", "HANDOFF.md"].includes(
           f,
         );
-        return `<article><h3>${esc(f)}</h3><p>${s.sample && f === "docs/RULES.md" && s.pending[f] === s.history.at(-2)?.changes?.[f] ? "Sample edit · Practice reviewing this rule" : "External edit · Author unknown"}</p>${/^[+][^+].*\b(always|never|must|every)\b/im.test(s.pending[f]) ? '<p class="warn">Possible scope expansion. Check whether this applies to every task.</p>' : ""}${diff(s.pending[f])}<div class="actions">${btn("ask:" + i, "Ask Codex", "sparkles")}${f in s.docs ? btn("restore:" + i, "Restore file") : ""}${f === "docs/RULES.md" ? btn("revise", "Edit before accepting") : ""}${canAccept ? btn("accept:" + i, "Accept change", "check", "primary") : ""}</div></article>`;
+        return `<article><h3>${esc(f)}</h3><p>${s.sample && f === "docs/RULES.md" && s.pending[f] === s.history.at(-2)?.changes?.[f] ? "Sample edit · Practice reviewing this rule" : "External edit · Author unknown"}</p>${/^[+][^+].*\b(always|never|must|every)\b/im.test(s.pending[f]) ? '<p class="warn">Possible scope expansion. Check whether this applies to every task.</p>' : ""}${diff(s.pending[f])}<div class="actions">${btn("ask:" + i, "Ask AI", "sparkles")}${f in s.docs ? btn("restore:" + i, "Restore file") : ""}${f === "docs/RULES.md" ? btn("revise", "Edit before accepting") : ""}${canAccept ? btn("accept:" + i, "Accept change", "check", "primary") : ""}</div></article>`;
       })
       .join("") || "<article>No outside changes detected.</article>",
     btn("refresh", "Scan now", "refresh-cw"),
@@ -492,6 +492,7 @@ async function act(action) {
     }
     return;
   }
+  if (key === "askDoc") return ask(Object.keys(s.docs)[id]);
   if (key == "ask") return ask(Object.keys(s.pending)[id]);
   if (key == "folder" || key == "handoff") {
     const folder = key == "folder";
@@ -609,19 +610,7 @@ async function act(action) {
               "</article>",
           );
     }
-    return modal(
-      "Rule audit",
-      "<p>Checks approved rules for broad or repeated wording and other Markdown for possible instructions. These are clues for review.</p>" +
-        (findings.join("") || "No matches in this scan.") +
-        (Object.keys(s.pending).length
-          ? btn(
-              "page:Changes",
-              "Review outside changes",
-              "git-pull-request",
-              "project",
-            )
-          : ""),
-    );
+    return rulesAudit(findings.join("") || "No matches in this scan.");
   }
   if (key == "rule") return rule(id);
   if (key == "doc") {
@@ -637,6 +626,7 @@ async function act(action) {
       "<article>" +
         markdown(s.docs[f]) +
         "</article>" +
+        btn("askDoc:" + id, "Ask AI", "sparkles", "ask") +
         (editor ? btn(editor, "Edit source", "pencil") : ""),
     );
   }
@@ -687,10 +677,14 @@ document.addEventListener("click", async (e) => {
   const a = e.target.closest("[data-act]")?.dataset.act;
   if (!a) return;
   if (
-    flowDraft &&
+    (flowDraft || studio) &&
     ["page", "projects", "ask", "refresh", "handoff"].includes(a.split(":")[0])
   )
-    return toast("Save or discard your process draft first.");
+    return toast(
+      studio && !flowDraft
+        ? "Resume the creator to finish or cancel the interview."
+        : "Save or discard your process draft first.",
+    );
   if (
     editing &&
     (a.startsWith("stack") ||
@@ -719,6 +713,7 @@ document.addEventListener("click", async (e) => {
 window.onresize = fit;
 async function sync() {
   if (
+    studio ||
     flowDraft ||
     flowDrag ||
     editing ||

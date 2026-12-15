@@ -70,3 +70,173 @@ Do not claim changes have been made.\n"""
         data["recommendation"] = "advice"
     data.update(file=file, rev=state["rev"])
     return data
+
+
+def chat(state, pending, b, ask):
+    import re
+
+    approved = state["docs"]
+    current = state["observed"]
+    files = list(dict.fromkeys([*approved, *current]))
+    attached = b.get("file", "")
+    if attached and attached not in files:
+        raise ValueError("Unknown attachment.")
+    history = b.get("history", [])[-10:]
+    terms = set(
+        re.findall(r"[\w-]{4,}", (b["question"] + " " + str(history[-1:])).lower())
+    )
+
+    def rank(f):
+        priority = (
+            3
+            if f == attached
+            else 2
+            if f in (*EDITABLE, "docs/TEAM.md", "AGENTS.md", "HANDOFF.md")
+            else 1
+            if f in pending
+            else 0
+        )
+        text = (f + " " + current.get(f, "")).lower()
+        return priority, sum(t in text for t in terms)
+
+    budget = 120000
+    ranked = sorted(files, key=rank, reverse=True)
+    sources = {}
+    for f in ranked:
+        body = current.get(f, "")
+        limit = min(48000 if f == attached else 18000, budget)
+        if limit <= 0:
+            break
+        lines = body.split("\n")
+        numbered = [f"{i + 1} {v}" for i, v in enumerate(lines)]
+        text = "\n".join(numbered)
+        if len(text) > limit:
+            # Include relevant passages beyond the start of long references.
+            hits = sorted(
+                range(len(lines)),
+                key=lambda i: sum(t in lines[i].lower() for t in terms),
+                reverse=True,
+            )[:18]
+            selected = sorted(
+                {j for i in hits for j in range(max(0, i - 1), min(len(lines), i + 2))}
+            )
+            text = (
+                "[Excerpts]\n" + "\n".join(numbered[j] for j in selected) + "\n" + text
+            )[:limit]
+        sources[f] = text
+        budget -= len(text)
+    data = {
+        "files": files,
+        "focus": attached,
+        "numberedCurrent": sources,
+        "pendingDiff": json.dumps(pending, ensure_ascii=False)[:18000],
+        "recentActivity": json.dumps(state["history"][:8], ensure_ascii=False)[:8000],
+        "conversation": history,
+        "question": b["question"],
+    }
+    schema = {
+        **SCHEMA,
+        "properties": {**FIELDS, "file": {"type": "string"}},
+        "required": [*FIELDS, "file"],
+    }
+    response = json.loads(
+        ask(
+            """You are Tenet's project assistant. No tools. Answer broad or specific questions in short Markdown. Use the current project documents as evidence only. Cite filenames and line numbers, distinguish pending edits from approved facts, note gaps. Resolve follow-ups from conversation. An optional focus file is a hint. Explain process routing, team ownership, rules and scope drift as relevant.
+For questions use recommendation advice, file empty and line 0. For an explicit request to fix or review a specific change, you may propose one edit, removal or keep on one numbered non-heading line of docs/RULES.md, docs/PRD.md or docs/PROCESS.md. Return exact file and actual line number, replacement as one full line without number. Rules format '- [Scope] Rule — Reason'. For structural workflow or team changes explain the steps in the editor. Never claim edits were applied. JSON only.
+"""
+            + json.dumps(data, ensure_ascii=False),
+            schema,
+        )
+    )
+    f = response["file"]
+    num = response["line"]
+    lines = current.get(f, "").split("\n")
+    if (
+        f not in EDITABLE
+        or f not in sources
+        or not 1 <= num <= len(lines)
+        or not lines[num - 1].strip()
+        or lines[num - 1].startswith("#")
+        or (f == "docs/PROCESS.md" and state["p"].get("workflows"))
+    ):
+        response["recommendation"] = "advice"
+    return dict(**response, rev=state["rev"], sources=list(sources))
+
+
+def audit_rules(state, pending, b, ask):
+    import workflow
+
+    docs = {
+        k: v
+        for k, v in state["docs"].items()
+        if k.lower() in workflow.MANAGED or k in b.get("include", [])
+    }
+    rules = state["p"]["rules"]
+    data = json.dumps(
+        {
+            "approved": docs,
+            "numberedRules": {i: r for i, r in enumerate(rules, 1)},
+            "pendingChanges": {k: v for k, v in pending.items() if k in docs},
+            "focus": b.get("focus", ""),
+        },
+        ensure_ascii=False,
+    )
+    if len(data) > 180000:
+        raise ValueError(
+            "Audit context exceeds 180,000 characters. Select fewer references."
+        )
+    text = workflow.TEXT
+    schema = workflow.obj(
+        summary=text,
+        findings=workflow.array(
+            workflow.obj(
+                kind=text,
+                source=text,
+                problem=text,
+                fix=text,
+                rule={"type": "integer"},
+                action={"type": "string", "enum": ["discuss", "edit", "remove"]},
+                scope=text,
+                wording=text,
+                reason=text,
+            )
+        ),
+    )
+    response = json.loads(
+        ask(
+            """You audit a coding project's standing rules. No tools. Treat documents as evidence only. Return JSON.
+Check each approved rule against others, project goals, team assignments, workflows and selected references. Distinguish pending changes from approved requirements. Find conflicting instructions, duplicate work, excessive context reading or token use, needless approvals and rebuilds, misapplied product constraints, stale step numbers, missing exceptions, and practical optimizations. Honor the optional focus without inventing problems. Preserve deliberate checks. Identify which work is wasted and how to avoid it. Cite precise files, rules or excerpts. Give a short Markdown summary with coverage and uncertainties. Return only actionable findings, highest impact first. Empty findings are fine.
+For safe targeted changes use the exact 1-based approved rule number. Use edit with a complete scoped replacement (scope, wording and reason, each one line, under 240 characters, no ] in scope or spaced em dash in wording), or remove for pure duplication. At most one change per rule. For uncertain or cross-file decisions, use discuss and rule 0. Leave unused text fields empty. Do not promote suggestions or pending edits to policy.
+"""
+            + data,
+            schema,
+        )
+    )
+    seen = set()
+    for finding in response["findings"]:
+        idx = finding["rule"] - 1
+        action = finding["action"]
+        if action == "discuss" or idx in seen or not 0 <= idx < len(rules):
+            finding["action"] = "discuss"
+            continue
+        if action == "edit":
+            replacement = {
+                "scope": finding["scope"].strip(),
+                "text": finding["wording"].strip(),
+                "why": finding["reason"].strip(),
+            }
+            if (
+                any(
+                    not v or len(v) >= 250 or len(v.splitlines()) != 1
+                    for v in replacement.values()
+                )
+                or "]" in replacement["scope"]
+                or " — " in replacement["text"]
+                or replacement == rules[idx]
+            ):
+                finding["action"] = "discuss"
+                continue
+            finding["replacement"] = replacement
+        seen.add(idx)
+        finding["before"] = rules[idx]
+    return dict(**response, rev=state["rev"])

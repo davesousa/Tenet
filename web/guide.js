@@ -1,3 +1,70 @@
+function guideChanges(before, after) {
+  const summary = [];
+  for (const [key, label] of [
+    ["flow", "Step"],
+    ["team", "Role"],
+    ["rules", "Rule"],
+  ]) {
+    const title = (n) => n.title || n.name || n.text;
+    const old = before[key],
+      fresh = after[key],
+      remaining = new Set(old.map((n, j) => j));
+    const pairs = fresh.map((n) => {
+      const j = old.findIndex(
+        (o, k) => remaining.has(k) && title(n) === title(o),
+      );
+      remaining.delete(j);
+      return j;
+    });
+    fresh.forEach((n, i) => {
+      const j = pairs[i];
+      if (j < 0 || JSON.stringify(n) !== JSON.stringify(old[j]))
+        summary.push({
+          key,
+          label,
+          index: i,
+          title: title(n),
+          kind: j < 0 ? "Added" : "Updated",
+        });
+    });
+    remaining.forEach((j) =>
+      summary.push({
+        key,
+        label,
+        index: -1,
+        title: title(old[j]),
+        kind: "Removed",
+      }),
+    );
+  }
+  return summary;
+}
+function changeSummary(w) {
+  if (!w.applied) return "";
+  return (
+    '<details open class="applied"><summary>Applied to draft · ' +
+    w.applied.files.length +
+    (w.applied.files.length === 1 ? " file" : " files") +
+    "</summary><p>" +
+    esc(w.applied.files.join(", ")) +
+    "</p>" +
+    w.applied.nodes
+      .map(
+        (n) =>
+          '<div class="change' +
+          n.kind +
+          '">' +
+          n.kind +
+          " · " +
+          n.label +
+          " · " +
+          esc(n.title) +
+          "</div>",
+      )
+      .join("") +
+    "<small>Original folder unchanged</small></details>"
+  );
+}
 const guideKeys = ["", "flow", "team", "rules"];
 function currentItems() {
   const { step, p, preview } = wizard;
@@ -257,6 +324,7 @@ function guidePage() {
     '">' +
     guideMap() +
     "</div>" +
+    changeSummary(w) +
     (issues.length
       ? "<details open><summary>" +
         issues.length +
@@ -296,6 +364,18 @@ function paintChat() {
   const w = wizard,
     box = $(".gChat"),
     proposal = w.proposal;
+  const last = w.history?.at(-1);
+  const recommended =
+    last?.recommendation ||
+    (last?.answer && /my recommendation|would you like me to/i.test(last.answer)
+      ? "Prepare the recommended changes from your last response."
+      : "");
+  const ready =
+    recommended &&
+    !proposal &&
+    !w.guideJob &&
+    !w.failed &&
+    last.focus === focusName();
   box.innerHTML =
     '<div class="gBar"><strong>' +
     icon("sparkles") +
@@ -361,7 +441,24 @@ function paintChat() {
         actionChip("drop", "Discard") +
         "</div></div>"
       : "") +
+    (w.guideJob
+      ? '<div class="gMessage"><small>You</small><p>' +
+        esc(w.question) +
+        "</p></div>" +
+        workBubble("Preparing a reply…")
+      : "") +
     '</div><div class="gCompose">' +
+    (ready
+      ? '<div class="nextAction">' +
+        actionChip(
+          "prepare",
+          "Prepare recommended changes",
+          "sparkles",
+          "primary",
+        ) +
+        "<small>Preview first. Only Apply to draft changes your draft.</small></div>"
+      : "") +
+    (w.failed ? '<p class="warn">' + esc(w.failed) + "</p>" : "") +
     (proposal
       ? actionChip(
           "showDiff",
@@ -375,16 +472,23 @@ function paintChat() {
     "<small>Discussing · " +
     esc(focusName()) +
     '</small><div class="pair">' +
-    actionChip("explain", "Explain & trace") +
-    actionChip("clean", "Remove everywhere") +
+    (ready || proposal || w.guideJob
+      ? ""
+      : actionChip("explain", "Explain & trace") +
+        actionChip("clean", "Remove everywhere")) +
     '</div><textarea id="question" placeholder="' +
     (proposal
       ? "What should change in this proposal?"
       : "Ask a question or describe a change…") +
     '">' +
-    esc(w.question) +
+    esc(w.guideJob ? "" : w.question) +
     '</textarea><div class="gBar"><small>Draft, audit, chat & selected sources</small>' +
-    actionChip("ask", proposal ? "Revise" : "Ask", "arrow-up", "ask") +
+    actionChip(
+      "ask",
+      w.failed ? "Retry" : proposal ? "Revise" : ready ? "Discuss" : "Send",
+      "arrow-up",
+      "ask",
+    ) +
     '</div><div role="status" id="guideStatus"></div></div>';
   paint();
   const log = $(".gLog");
@@ -406,6 +510,14 @@ function wireGuide(form) {
   const redraw = () => importStep(i);
   paintChat();
   if (w.guideJob) followGuide(form, w, false).catch((e) => error(e.message));
+  for (const node of w.applied?.nodes || []) {
+    if (node.key !== guideKeys[i] || node.index < 0) continue;
+    const target = form.querySelector('[data-guide="pick:' + node.index + '"]');
+    if (target) {
+      target.classList.add("change" + node.kind);
+      target.insertAdjacentHTML("beforeend", "<em>" + node.kind + "</em>");
+    }
+  }
   $(".gMap .chosen")?.scrollIntoView({ block: "nearest", inline: "center" });
   if ($("#sourceBody")) {
     const box = $("#sourceBody");
@@ -416,6 +528,7 @@ function wireGuide(form) {
         .catch((e) => (box.textContent = e.message));
   }
   function changed() {
+    delete w.applied;
     delete w.proposal;
     delete w.search;
     delete w.undo;
@@ -536,16 +649,28 @@ function wireGuide(form) {
         redraw();
         return;
       }
-      if (action === "ask") {
+      if (action === "prepare") {
+        const last = w.history.at(-1),
+          extra = $("#question").value.trim();
+        $("#question").value =
+          "Prepare the recommended changes for review. " +
+          (last.recommendation || last.answer) +
+          " Preserve unrelated requirements and update related documents." +
+          (extra ? " Additional feedback: " + extra : "");
+      }
+      if (action === "ask" || action === "prepare") {
         const question = $("#question").value.trim();
         if (i === 4 && at && !w.include.includes(n))
           throw Error(
             "Include this reference before asking the guide about it.",
           );
         if (!question) return $("#question").focus();
+        if (w.guideJob) return;
+        delete w.failed;
         w.guideJob = crypto.randomUUID();
         w.question = question;
         saveWizard();
+        paintChat();
         return await followGuide(form, w, true);
       }
       if (action === "drop") {
@@ -561,6 +686,12 @@ function wireGuide(form) {
           delete w.undo;
           delete w.search;
         }
+        if (action === "apply")
+          w.applied = {
+            files: Object.keys(next.changes),
+            nodes: guideChanges(w.p, next.p),
+          };
+        else delete w.applied;
         w.p = next.p;
         w.edits = next.edits;
         delete w.proposal;
@@ -654,6 +785,7 @@ async function followGuide(form, w, launch) {
     question = w.question,
     focus = focusName();
   const status = form.querySelector("#guideStatus");
+  const progress = form.querySelector(".waiting").lastChild;
   form
     .querySelectorAll("input,textarea,select,button:not([data-act=close])")
     .forEach((el) => (el.disabled = true));
@@ -677,15 +809,18 @@ async function followGuide(form, w, launch) {
             pending: w.proposal?.changes,
           })
         : await api("importStatus", { job });
+      progress.textContent = "Reviewing your request…";
       launch = false;
     } catch (e) {
       if (launch) {
+        if (!form.isConnected || !dialog.open || wizard !== w) return;
+        w.failed = e.message;
         delete w.guideJob;
         importStep(w.step);
         $("#error").textContent = e.message;
         return;
       }
-      status.textContent = "Reconnecting to the guide…";
+      progress.textContent = "Reconnecting to the guide…";
     }
     if (!form.isConnected || wizard !== w || !dialog.open) return;
     if (!state || state.state === "running") {
@@ -695,13 +830,19 @@ async function followGuide(form, w, launch) {
     delete w.guideJob;
     if (state.state === "ready") {
       const r = state.result;
-      (w.history ??= []).push({ focus, question, answer: r.answer });
+      (w.history ??= []).push({
+        focus,
+        question,
+        answer: r.answer,
+        recommendation: r.recommendation,
+      });
       w.question = "";
       if (Object.keys(r.changes).length)
         w.proposal = { p: r.p, edits: r.edits, changes: r.changes };
       if (!w.proposal || Object.keys(r.changes).length)
         w.search = { terms: r.terms, matches: r.matches };
     }
+    if (state.state !== "ready") w.failed = state.message;
     importStep(w.step);
     if (state.state === "ready") {
       const log = $(".gLog"),

@@ -42,7 +42,7 @@ Open **Atlas → Changes**. A sample edit has turned one checkout review into a 
 + Request one design review before shipping the new checkout page.
 ```
 
-Choose **Edit before accepting** to narrow the rule yourself. Or **Ask Codex** to explain the change, propose a correction and refine it with you. Review the diff before accepting it.
+Choose **Edit before accepting** to narrow the rule yourself. Or **Ask AI** to explain the change, propose a correction and refine it with you. Review the diff before accepting it.
 
 ![Tenet flagging a possible scope expansion in the sample rules file](docs/images/changes.png)
 
@@ -58,6 +58,14 @@ Add a role directly on the map, choose a model or inherit the parent chat's sett
 
 Activating a stack updates the project instructions. Your coding harness runs the agents and controls the actual model and concurrency.
 
+## Ask about the whole project
+
+Open **Ask AI** and ask “Why does a copy change trigger a rebuild?” Tenet looks through project instructions, recent activity and pending edits. Attach a document to focus the conversation. For a broader review, **Rules → Audit rules** checks for conflicts, duplicated work and scope creep. Give it a focus or leave the prompt blank, then choose which suggestions to review.
+
+## Build a process with AI
+
+Choose **Process → New process** to start an interview, use a template, duplicate a workflow or start with a blank step. Choose priorities such as build speed or design quality. Generate a chart, adjust it by hand or continue the interview, then review the Markdown changes before saving. Give design, engineering and QA separate workflows with explicit entry conditions, exceptions and handoffs.
+
 ## See where work gets stuck
 
 Map owners, decisions, failure paths and handoffs. Check for disconnected steps and loops with no exit. An optional AI audit can compare the process with the brief, rules and team before you publish a change.
@@ -66,7 +74,7 @@ Map owners, decisions, failure paths and handoffs. Check for disconnected steps 
 
 ## Bring an existing project
 
-1. **Inventory** the Markdown. Decide which files are current, which are references and which belong in the archive.
+1. **Choose a folder** with the system picker or drag it onto the import window. Confirm the path and scan the Markdown. Decide which files are current, which are references and which belong in the archive.
 2. **Question a decision.** Select a node or highlight a sentence. Ask what it means, where it came from and which other instructions rely on it.
 3. **Review related edits** across the process, roles, rules, brief and selected references. Revise the proposal or undo it.
 4. **Create a working copy.** Tenet leaves the source folder untouched and archives the original Markdown inside the new copy.

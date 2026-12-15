@@ -36,20 +36,30 @@ function startImport() {
   }
   modal(
     "Import project",
-    field(
-      "path",
-      "Existing project folder",
-      "",
-      "input",
-      'placeholder="C:/Projects/MyApp"',
-    ) +
+    '<button type="button" id="pickFolder">' +
+      icon("folder-open") +
+      '<strong>Choose a folder</strong><span>or drop a project folder here</span></button><div id="folderOptions"></div>' +
+      field(
+        "path",
+        "Project folder path",
+        "",
+        "input",
+        'placeholder="C:/Projects/MyApp"',
+      ) +
       '<p>Scan Markdown locally. This step reads filenames and document text. It does not send content to Codex or change the source folder.</p><div id="scanning"></div>',
     "Scan folder",
     async (data) => {
       const box = $("#scanning");
       box.textContent = "Checking documents, links and duplicates…";
+      data.path = cleanFolder(data.path);
       const scan = await api("inspect", data);
       if (!box.isConnected || !dialog.open) return;
+      localStorage.tenetRecentFolders = JSON.stringify(
+        [data.path, ...recentFolders().filter((x) => x !== data.path)].slice(
+          0,
+          10,
+        ),
+      );
       wizard = {
         ...data,
         scan,
@@ -63,6 +73,7 @@ function startImport() {
       importStep(0);
     },
   );
+  bindFolderPicker();
 }
 function importRequest() {
   const { path, name, digest, modes, include } = wizard;
@@ -313,6 +324,8 @@ function importStep(i) {
 function resetAnalysis(w, result) {
   for (const k of [
     "inventoryBackup",
+    "failed",
+    "applied",
     "history",
     "edits",
     "proposal",
@@ -421,4 +434,111 @@ async function compareVersion(version) {
       toast("Version restored");
     },
   );
+}
+
+const recentFolders = () => JSON.parse(localStorage.tenetRecentFolders || "[]");
+function cleanFolder(value) {
+  const raw = value.trim().replace(/^"|"$/g, "");
+  if (!raw.startsWith("file://")) return raw;
+  const url = new URL(raw);
+  if (url.hostname)
+    return "//" + url.hostname + decodeURIComponent(url.pathname);
+  return decodeURIComponent(url.pathname).replace(/^\/(?=[A-Za-z]:)/, "");
+}
+function bindFolderPicker() {
+  const picker = $("#pickFolder"),
+    form = picker.closest("form"),
+    input = form.elements.path,
+    status = $("#scanning"),
+    options = $("#folderOptions"),
+    scan = form.querySelector("button.primary");
+  function setPath(value) {
+    input.value = cleanFolder(value);
+    options.replaceChildren();
+    status.textContent = "Check the path, then choose Scan folder.";
+  }
+  async function busy(message, fn) {
+    if (picker.disabled) return;
+    picker.disabled = scan.disabled = input.disabled = true;
+    status.textContent = message;
+    form.querySelector("#error").textContent = "";
+    options.replaceChildren();
+    try {
+      await fn();
+    } catch (e) {
+      status.textContent =
+        e.message + " Use Choose a folder to select it directly.";
+    } finally {
+      picker.disabled = scan.disabled = input.disabled = false;
+    }
+  }
+  picker.onclick = () =>
+    busy("Waiting for the system folder picker…", async () => {
+      const result = await api("pickFolder", {
+        initial: input.value || recentFolders()[0] || "",
+      });
+      if (result.path) setPath(result.path);
+      else status.textContent = "";
+    });
+  dialog.addEventListener("dragover", hover);
+  dialog.addEventListener("drop", drop);
+  const observer = new MutationObserver(() => {
+    if (!picker.isConnected) {
+      dialog.removeEventListener("dragover", hover);
+      dialog.removeEventListener("drop", drop);
+      observer.disconnect();
+    }
+  });
+  observer.observe(dialog, { childList: true });
+  function hover(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    picker.classList.add("over");
+  }
+  form.ondragleave = (e) => {
+    if (!form.contains(e.relatedTarget)) picker.classList.remove("over");
+  };
+  function drop(e) {
+    e.preventDefault();
+    picker.classList.remove("over");
+    const data = e.dataTransfer,
+      files = data.files,
+      entry = data.items[0]?.webkitGetAsEntry?.();
+    const raw =
+      files[0]?.path ||
+      data.getData("text/uri-list").split("\n")[0] ||
+      data.getData("text/plain");
+    busy("Locating the dropped folder…", async () => {
+      input.value = "";
+      if (files.length > 1 || entry?.isFile)
+        throw Error("Drop one folder at a time.");
+      if (raw && /^(file:\/\/|[A-Za-z]:[\\/]|\/)/.test(raw)) {
+        setPath(raw);
+        return;
+      }
+      if (!entry?.isDirectory)
+        throw Error("This browser did not provide a folder.");
+      const entries = await new Promise((resolve, reject) =>
+        entry.createReader().readEntries(resolve, reject),
+      );
+      const { paths } = await api("matchFolder", {
+        name: entry.name,
+        entries: entries.slice(0, 100).map((x) => x.name),
+        recent: recentFolders(),
+      });
+      if (!paths.length)
+        throw Error("Your browser hid the location of " + entry.name + ".");
+      if (paths.length === 1) return setPath(paths[0]);
+      status.textContent =
+        "Several folders match. Select the correct path above.";
+      for (const path of paths) {
+        const button = document.createElement("button");
+        button.className = "project";
+        button.type = "button";
+        button.textContent = path;
+        button.onclick = () => setPath(path);
+        options.append(button);
+      }
+    });
+  }
 }

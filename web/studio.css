@@ -1,0 +1,266 @@
+dialog:has(.conversation) {
+  width: min(740px, 96vw);
+  padding: 22px;
+}
+.conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 76dvh;
+}
+.messages {
+  overflow: auto;
+  min-height: 145px;
+  flex: 1 1 45vh;
+  padding: 12px 8px;
+  border-block: 1px solid var(--border);
+}
+.talk > p {
+  margin: 4px 0 16px auto;
+  white-space: pre-wrap;
+  padding: 12px 16px;
+  border-radius: 14px 3px 14px 14px;
+  background: #302942;
+  width: fit-content;
+  max-width: 90%;
+}
+.talk > small {
+  display: block;
+  text-align: right;
+}
+.talk {
+  margin-bottom: 20px;
+}
+.conversation textarea {
+  min-height: 80px;
+  margin: 0;
+}
+.conversation .gBar,
+.conversation .actions {
+  margin: 0;
+  padding: 0;
+}
+.conversation .warn:empty {
+  display: none;
+}
+.chatTools,
+.chatTools label,
+.choices,
+.nextAction {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.chatTools label,
+.chatTools select {
+  margin: 0;
+}
+.chatTools select {
+  max-width: 90%;
+  font-size: 12px;
+}
+.choices {
+  flex-wrap: wrap;
+}
+.choices button {
+  white-space: normal;
+}
+.waiting {
+  display: flex;
+  align-items: center;
+  color: #cebdff;
+  gap: 12px;
+  padding: 16px;
+  background: #242130;
+  border-radius: 10px;
+}
+.waiting span {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #866dbd;
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spinAI 1s linear infinite;
+}
+@keyframes spinAI {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.nextAction {
+  flex-direction: column;
+  align-items: stretch;
+  margin-bottom: 10px;
+}
+.nextAction button,
+.jumpDiff {
+  white-space: normal;
+}
+.gLeft .applied {
+  color: #8ce6c9;
+  font-size: 12px;
+}
+.changeAdded {
+  color: #7bdbbb;
+}
+.changeUpdated {
+  color: #ffce81;
+}
+.changeRemoved {
+  color: #ff9cb7;
+}
+.gMap .changeAdded {
+  border-color: #7bdbbb;
+}
+.gMap .changeUpdated {
+  border-color: #ffce81;
+}
+.gMap em {
+  position: absolute;
+  top: -11px;
+  right: 8px;
+  background: #282531;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-style: normal;
+  font-size: 11px;
+}
+.gList button {
+  position: relative;
+}
+.gCompose {
+  max-height: 60%;
+  overflow: auto;
+}
+.flowTop .intent {
+  color: #cfbafa;
+  max-width: 230px;
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.flowTop .intent svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.flowWorld path.mutedPath {
+  opacity: 0.4;
+}
+.flowWorld path.focused {
+  stroke: #c8afff;
+  stroke-width: 2.5;
+}
+.flowWorld path {
+  pointer-events: stroke;
+}
+.flowSide .scope {
+  margin: 0 0 14px;
+}
+@media (max-width: 700px) {
+  .messages {
+    min-height: 90px;
+  }
+  .conversation .actions button,
+  .flowTop button {
+    padding: 0 7px;
+  }
+  .flowTop {
+    gap: 5px;
+    padding: 8px;
+  }
+  .conversation {
+    overflow: auto;
+  }
+}
+.choices [aria-pressed="true"] {
+  color: #d6c6ff;
+  background: #33294c;
+  border-color: #8d73cd;
+}
+.weights {
+  margin-top: 14px;
+}
+.weights label {
+  display: grid;
+  grid-template-columns: 140px 1fr 35px;
+  gap: 10px;
+  align-items: center;
+  margin: 12px 0;
+}
+.weights input {
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.weights output {
+  color: var(--accent);
+}
+dialog:has(.weights) {
+  width: min(640px, 95vw);
+}
+dialog:has(.weights) .actions {
+  position: sticky;
+  bottom: -24px;
+  padding: 12px 0;
+  background: #1a1b21;
+}
+.ruleFix {
+  border-left: 2px solid var(--accent);
+  padding: 2px 14px;
+  margin-bottom: 24px;
+}
+.ruleFix p {
+  color: inherit;
+  margin-bottom: 2px;
+}
+.ruleFix .refChoice {
+  margin: 14px 0;
+  color: var(--accent);
+}
+dialog:has(.ruleFix) {
+  width: min(740px, 96vw);
+}
+dialog:has(.ruleFix) form > .actions {
+  position: sticky;
+  bottom: -24px;
+  background: #1a1b21;
+  padding: 14px 0;
+}
+#pickFolder {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 156px;
+  border: 1px dashed #655787;
+  background: #211f2c;
+  margin: 20px 0;
+  color: #c6b5ff;
+  border-radius: 16px;
+  gap: 5px;
+}
+#pickFolder .lucide {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 8px;
+}
+#pickFolder strong {
+  font-size: 16px;
+}
+#pickFolder span {
+  color: var(--muted);
+}
+#pickFolder.over,
+#pickFolder:hover {
+  border-color: var(--accent);
+  background: #302844;
+}
+#scanning {
+  font-size: 13px;
+  color: #d1c3ff;
+}
+#folderOptions {
+  margin-bottom: 14px;
+}
+dialog:has(#scanning) form {
+  margin: clamp(0px, 8vh, 90px) auto;
+}

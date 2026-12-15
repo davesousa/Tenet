@@ -4,7 +4,7 @@ let flowDraft = null,
   flowZoom = 1,
   flowPositions = [],
   flowDrag = null;
-const steps = () => flowDraft || s.flow;
+const steps = () => flowDraft || selectedProcess().flow;
 function checkPaths(nodes) {
   const issues = [];
   const reached = new Set([1]),
@@ -47,10 +47,12 @@ function processView() {
   const dirty = !!flowDraft;
   const nodes = steps();
   if (activeStep >= nodes.length) activeStep = 0;
-  return `<div class="flowTop"><h2>Process</h2><small>${nodes.length} steps</small><div class="spacer"></div>${dirty ? btn("flowDiscard", "Discard") : btn("flowText", "Document", "file-text")}${btn("flowAudit", "Audit process", "sparkles", "ask")}${dirty ? btn("flowSave", "Review changes", "check", "primary") : btn("flowAdd", "Add step", "plus", "primary")}</div>
- <div class="flowBody"><div class="flowStage"><div class="flowPaper"><div class="flowWorld"></div></div></div>
+  return (
+    processBar() +
+    ` <div class="flowBody"><div class="flowStage"><div class="flowPaper"><div class="flowWorld"></div></div></div>
  <div class="seg flowControls">${btn("flowMinus", "", "minus", "", "Zoom out")}<button data-act="flowReset">${Math.round(flowZoom * 100)}%</button>${btn("flowPlus", "", "plus", "", "Zoom in")}${btn("flowArrange", "", "network", "", "Auto-arrange")}</div>
- <aside class="flowSide"></aside></div>`;
+ <aside class="flowSide"></aside></div>`
+  );
 }
 function flowLayout() {
   const nodes = steps(),
@@ -75,9 +77,14 @@ function drawFlow(center = false) {
   if (!world) return;
   const nodes = steps();
   if (!flowDraft && !flowPositions.length)
-    flowPositions = JSON.parse(localStorage.getItem("flow-" + s.id) || "[]");
+    flowPositions = JSON.parse(
+      localStorage.getItem(processLayoutKey()) || "[]",
+    );
   if (flowPositions.length !== nodes.length) flowLayout();
-  const width = Math.max(...flowPositions.map(([x]) => x)) + 328,
+  const width =
+      Math.max(...flowPositions.map(([x]) => x)) +
+      328 +
+      (nodes.some((n, i) => n.routes.some((r) => r.to !== i + 2)) ? 100 : 0),
     height = Math.max(...flowPositions.map(([, y]) => y)) + 166;
   const stage = $(".flowStage");
   $(".flowPaper").style.cssText =
@@ -99,13 +106,20 @@ function drawFlow(center = false) {
         b = u + 140,
         mid = (y + 112 + v) / 2,
         reverse = v <= y + 112;
-      const path = reverse
-        ? `M${x + 280} ${y + 56} C${Math.max(x, u) + 341} ${y + 56} ${Math.max(x, u) + 341} ${v + 56} ${u + 283} ${v + 56}`
+      const lane = width - 20 - ((i * 3 + k) % 9) * 10;
+      const viaSide = reverse || v - y > 230;
+      const left = x + 140 < width / 2 - 55 && u + 140 < width / 2 - 55;
+      const port = left ? x - 10 : x + 290;
+      const input = left ? u - 10 : u + 290;
+      const path = viaSide
+        ? `M${port + (left ? 10 : -10)} ${y + 32 + (k % 5) * 10} H${port} V${y + 131 + (k % 4) * 5} H${lane} V${v - 15 - (k % 4) * 5} H${input} V${v + 72} H${input + (left ? 5 : -5)}`
         : `M${a} ${y + 112} C${a} ${mid} ${b} ${mid} ${b} ${v - 5}`;
-      arrows.push(`<path d="${path}" marker-end="url(#arrow)"/>`);
-      if (r.when && r.when !== "Next")
+      arrows.push(
+        `<path class="${i === activeStep ? "focused" : "mutedPath"}" d="${path}" marker-end="url(#arrow)"><title>${esc(r.when)}</title></path>`,
+      );
+      if (n.routes.length === 1 && !viaSide && r.when && r.when !== "Next")
         arrows.push(
-          `<text x="${reverse ? Math.max(x, u) + 298 : (a + b) / 2}" y="${reverse ? (y + v) / 2 + 55 : mid - 5}" text-anchor="middle">${esc(r.when.slice(0, 26))}</text>`,
+          `<text x="${(a + b) / 2}" y="${mid - 5}" text-anchor="middle">${esc(r.when.slice(0, 32))}</text>`,
         );
     });
   }
@@ -156,7 +170,7 @@ function drawFlow(center = false) {
   stage.onpointerup = stage.onpointercancel = () => {
     flowDrag = null;
     if (!flowDraft)
-      localStorage.setItem("flow-" + s.id, JSON.stringify(flowPositions));
+      localStorage.setItem(processLayoutKey(), JSON.stringify(flowPositions));
   };
 }
 function flowPanel() {
@@ -175,6 +189,23 @@ function flowPanel() {
           "git-pull-request",
           "notice",
         )
+      : "") +
+    '<details class="scope"><summary>Intent and routing</summary>' +
+    ["intent", "use", "skip", "handoff"]
+      .map(
+        (k, i) =>
+          "<p><b>" +
+          ["Intent", "Use when", "Skip when", "Handoff"][i] +
+          "</b> · " +
+          esc(processSettings()[k]) +
+          "</p>",
+      )
+      .join("") +
+    "</details>" +
+    (studio?.history.length
+      ? "<details open><summary>Creator notes</summary>" +
+        markdown(studio.history.at(-1).answer) +
+        "</details>"
       : "") +
     report +
     (issues.length
@@ -203,7 +234,7 @@ function flowPanel() {
         (r, k) =>
           `<div class="route" data-edge="${k}">${field("when", "When", r.when)}${select(
             "to",
-            "Continue to",
+            "→ Step " + r.to,
             steps().flatMap((t, i) =>
               i === activeStep ? [] : [[i + 1, i + 1 + ". " + t.title]],
             ),
@@ -218,6 +249,10 @@ function flowPanel() {
     (steps().length > 1 ? btn("flowLink", "Connect existing", "link") : "") +
     "</div>";
   side.oninput = (e) => {
+    if (studio && (studio.job || !flowDraft)) {
+      flowPanel();
+      return interviewWindow();
+    }
     const input = e.target,
       edge = input.closest(".route"),
       key = input.name;
@@ -226,13 +261,15 @@ function flowPanel() {
       node.routes[edge.dataset.edge][key] =
         key === "to" ? Number(input.value) : input.value;
     else node[key] = input.value;
+    if (key === "to") flowPanel();
+    rememberCreator();
     drawFlow();
   };
   paint();
 }
 function editFlow() {
   if (!flowDraft) {
-    flowDraft = structuredClone(s.flow);
+    flowDraft = structuredClone(selectedProcess().flow);
     const holder = document.createElement("div");
     holder.innerHTML = processView();
     $(".flowTop").replaceWith(holder.querySelector(".flowTop"));
@@ -241,6 +278,7 @@ function editFlow() {
   return flowDraft;
 }
 function renderProcess() {
+  rememberCreator();
   main.className = "processPage";
   main.innerHTML = processView();
   drawFlow(true);
@@ -248,6 +286,9 @@ function renderProcess() {
   paint();
 }
 function resetFlow() {
+  processIndex = 0;
+  studio = null;
+  draftSpec = null;
   flowDraft = null;
   flowReview = null;
   activeStep = 0;
@@ -260,6 +301,36 @@ function focusStep() {
     ?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 function processAction(key, id) {
+  if (
+    studio &&
+    (studio.job || !flowDraft) &&
+    ![
+      "flowSend",
+      "flowGenerate",
+      "flowCancelStudio",
+      "flowReset",
+      "flowMinus",
+      "flowPlus",
+      "flowSelect",
+    ].includes(key)
+  )
+    return interviewWindow();
+
+  if (
+    [
+      "flowResume",
+      "flowNew",
+      "flowBuild",
+      "flowSettings",
+      "flowList",
+      "flowOpen",
+      "flowTemplate",
+      "flowCancelStudio",
+      "flowSend",
+      "flowGenerate",
+    ].includes(key)
+  )
+    return studioAction(key, id);
   if (key === "flowSelect") {
     activeStep = +id;
     drawFlow();
@@ -267,7 +338,10 @@ function processAction(key, id) {
     return;
   }
   if (key === "flowDiscard") {
+    if (studio) localStorage.removeItem(creatorKey());
+    const prev = processIndex;
     resetFlow();
+    processIndex = prev < specs().length ? prev : 0;
     renderProcess();
     return;
   }
@@ -301,7 +375,8 @@ function processAction(key, id) {
         status.textContent =
           "Reading the six managed documents and mapping the process…";
         const result = await api("auditFlow", {
-          flow: flowDraft,
+          flow: steps(),
+          spec: processSettings(),
           feedback: data.feedback,
           include: refs.filter((_, i) => data["ref" + i]),
         });
@@ -326,12 +401,19 @@ function processAction(key, id) {
       },
     );
   }
-  if (key === "flowSave") {
-    const issues = checkPaths(steps());
+  if (key === "flowSave" || key === "flowDelete") {
+    const issues = key === "flowDelete" ? [] : checkPaths(steps());
     if (issues.length) return modal("Resolve path issues", findings(issues));
     const proposal = structuredClone(steps()),
       rev = s.rev;
-    return api("flowCheck", { flow: proposal }).then((result) => {
+    const { flow, ...spec } = processSettings();
+    const request = {
+      flow: proposal,
+      spec,
+      index: processIndex,
+      remove: key === "flowDelete",
+    };
+    return api("flowCheck", request).then((result) => {
       if (s.rev !== rev || JSON.stringify(proposal) !== JSON.stringify(steps()))
         return toast("The process changed. Review it again.");
       modal(
@@ -341,16 +423,27 @@ function processAction(key, id) {
             ? findings(result.issues)
             : "<p>No issues found by the local path, scope and owner checks.</p>") +
           diff(result.diff),
-        "Save process",
+        request.remove ? "Delete process" : "Save process",
         async () => {
           const state = await api("flow", {
-            flow: proposal,
+            ...request,
             preview: result.proposed,
             rev,
           });
-          localStorage.setItem("flow-" + s.id, JSON.stringify(flowPositions));
+          if (!request.remove)
+            localStorage.setItem(
+              processLayoutKey(),
+              JSON.stringify(flowPositions),
+            );
+          else
+            for (let j = processIndex; j < specs().length; j++)
+              localStorage.removeItem("flow-" + s.id + "-" + j);
+          if (studio) localStorage.removeItem(creatorKey());
           resetFlow();
           apply(state);
+          processIndex = request.remove ? 0 : request.index;
+          flowPositions = [];
+          renderProcess();
           toast("Process saved");
         },
         btn("flowAudit", "Audit with Codex", "sparkles"),
@@ -360,7 +453,7 @@ function processAction(key, id) {
   if (["flowArrange", "flowPlus", "flowMinus", "flowReset"].includes(key)) {
     if (key === "flowArrange") {
       flowLayout();
-      localStorage.removeItem("flow-" + s.id);
+      localStorage.removeItem(processLayoutKey());
     } else
       flowZoom =
         key === "flowReset"
