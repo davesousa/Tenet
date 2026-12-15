@@ -10,6 +10,7 @@
   <a href="#quick-start">Quick start</a> &nbsp; · &nbsp;
   <a href="#catch-rule-creep">Try the demo</a> &nbsp; · &nbsp;
   <a href="docs/guide.md">User guide</a> &nbsp; · &nbsp;
+  <a href="docs/vps.md">VPS install and updates</a> &nbsp; · &nbsp;
   <a href="LICENSE">MIT license</a>
 </p>
 
@@ -32,6 +33,16 @@ python server.py
 Open [127.0.0.1:4317](http://127.0.0.1:4317/). On systems where Python is installed as `python3`, run `python3 server.py`. Press Ctrl+C to stop.
 
 The **Atlas** sample opens on first launch. Explore the maps, edit instructions and review changes without an AI account. AI features use a signed-in Codex CLI with access to GPT-6.3 Astra.
+
+### Updating a Linux VPS
+
+Follow the [one-time setup and agent instructions](docs/vps.md) for a managed systemd installation. Then run this on the VPS whenever you want the latest build from GitHub.
+
+```sh
+python3 ~/.local/share/tenet/current/tenet.py update
+```
+
+Tenet tests the new build before switching, checks for active work and verifies startup. Project files stay in their own workspace.
 
 ## Catch rule creep
 

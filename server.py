@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import threading
 import uuid
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -867,6 +868,23 @@ def api(b):
     return review.review(s, pending, b, ask)
 
 
+@contextmanager
+def request_guard():
+    # Managed Linux installs take the exclusive lock while switching releases.
+    path = os.getenv("TENET_UPDATE_LOCK")
+    if not path:
+        yield
+        return
+    import fcntl
+
+    with open(path, "a") as gate:
+        try:
+            fcntl.flock(gate, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("Tenet is updating. Refresh and retry shortly.") from None
+        yield
+
+
 class Handler(BaseHTTPRequestHandler):
     def send(self, data, kind="application/json", status=200):
         self.send_response(status)
@@ -880,6 +898,18 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if self.path == "/health":
+            return self.send(
+                json.dumps(
+                    dict(
+                        release=Path(__file__).resolve().parent.name
+                        if os.getenv("TENET_UPDATE_LOCK")
+                        else "local",
+                        busy=import_jobs.busy(),
+                        codex=bool(CODEX),
+                    )
+                ).encode()
+            )
         if self.path not in (
             "/",
             "/app.js",
@@ -931,7 +961,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers["Content-Length"])
             check(0 < length < 2000000)
-            self.send(json.dumps(api(json.loads(self.rfile.read(length)))).encode())
+            body = json.loads(self.rfile.read(length))
+            with request_guard():
+                self.send(json.dumps(api(body)).encode())
         except Exception as e:
             self.send(json.dumps({"error": str(e)}).encode(), status=400)
 

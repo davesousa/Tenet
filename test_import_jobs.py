@@ -40,8 +40,10 @@ class ImportJobTests(unittest.TestCase):
         with patch.object(server.onboard, "prepare", side_effect=run) as call:
             self.assertEqual(self.call("startImport"), self.call("startImport"))
             self.assertEqual(self.call("importStatus")["state"], "running")
+            self.assertTrue(server.import_jobs.busy())
             release.set()
             self.assertEqual(self.finish()["result"]["summary"], "ready")
+            self.assertFalse(server.import_jobs.busy())
             self.assertEqual(self.call("startImport")["state"], "ready")
             call.assert_called_once()
             self.call("forgetImport")

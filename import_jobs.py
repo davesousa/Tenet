@@ -9,6 +9,11 @@ _lock = threading.Lock()
 _running = set()
 
 
+def busy():
+    with _lock:
+        return bool(_running)
+
+
 def handle(root, body, atomic, prepare):
     token = body.get("job", "")
     if not re.fullmatch(r"[a-f0-9-]{36}", token):
