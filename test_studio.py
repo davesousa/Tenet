@@ -167,6 +167,9 @@ class StudioTests(unittest.TestCase):
             [x["action"] for x in result["findings"]],
             ["edit", "discuss", "discuss", "discuss"],
         )
+        self.assertEqual(set(result["reviewed"]), set(self.s["docs"]) - {"private.md"})
+        for finding in result["findings"][1:]:
+            self.assertTrue(finding["unavailable"])
         self.assertEqual(result["findings"][0]["before"], self.s["p"]["rules"][0])
         self.assertEqual(path.read_bytes(), original)
         self.assertEqual(result["rev"], self.s["rev"])

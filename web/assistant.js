@@ -7,12 +7,20 @@ function markdown(text) {
   return '<div class="prose">' + renderer.render(text) + "</div>";
 }
 
-function ask(file) {
+function ask(file, prompt) {
   const key = "tenet-chat-" + s.id;
   const chat = JSON.parse(localStorage.getItem(key) || '{"history":[]}');
   const files = [
     ...new Set([...Object.keys(s.docs), ...Object.keys(s.observed)]),
   ];
+  if (prompt) {
+    if (chat.job)
+      return toast(
+        "Wait for your current AI reply before discussing a finding.",
+      );
+    chat.question = [chat.question, prompt].filter(Boolean).join("\n\n");
+    chat.file = file || "";
+  }
   if (!chat.job && file) chat.file = file;
   if (!chat.job && !chat.question && !file) chat.file = "";
   function persist() {

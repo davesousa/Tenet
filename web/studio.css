@@ -204,28 +204,6 @@ dialog:has(.weights) .actions {
   padding: 12px 0;
   background: #1a1b21;
 }
-.ruleFix {
-  border-left: 2px solid var(--accent);
-  padding: 2px 14px;
-  margin-bottom: 24px;
-}
-.ruleFix p {
-  color: inherit;
-  margin-bottom: 2px;
-}
-.ruleFix .refChoice {
-  margin: 14px 0;
-  color: var(--accent);
-}
-dialog:has(.ruleFix) {
-  width: min(740px, 96vw);
-}
-dialog:has(.ruleFix) form > .actions {
-  position: sticky;
-  bottom: -24px;
-  background: #1a1b21;
-  padding: 14px 0;
-}
 #pickFolder {
   display: flex;
   flex-direction: column;
@@ -263,4 +241,283 @@ dialog:has(.ruleFix) form > .actions {
 }
 dialog:has(#scanning) form {
   margin: clamp(0px, 8vh, 90px) auto;
+}
+dialog:has(.auditFrame) {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #131419;
+}
+dialog:has(.auditFrame) form {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+dialog:has(.auditFrame) .heading {
+  margin: 0;
+  padding: 16px 30px 6px;
+}
+dialog:has(.auditFrame) .heading h2 {
+  margin: 0;
+  font-size: 19px;
+}
+dialog:has(.auditFrame) #error:not(:empty) {
+  padding: 10px 24px;
+  margin: 0;
+}
+.auditFrame {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.auditBanner,
+.auditTools,
+.auditFoot,
+.auditMeta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.auditBanner,
+.auditFoot {
+  padding: 12px 30px;
+  background: #191a20;
+  border-block: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.auditBanner {
+  justify-content: space-between;
+  background: transparent;
+  border-top: 0;
+  padding-top: 4px;
+}
+.auditTools select {
+  min-width: 0;
+  width: auto;
+  max-width: 52vw;
+  margin: 0;
+  padding: 8px 30px 8px 12px;
+  font-size: 13px;
+  background: #202126;
+}
+.auditFrame small,
+.auditBanner span,
+.auditFoot span {
+  font-size: 12px;
+  color: #aaaab7;
+}
+.auditColumns {
+  display: grid;
+  grid-template-columns: clamp(300px, 27vw, 415px) minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+.auditIndex,
+.auditDetail {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.auditIndex {
+  background: #18191f;
+  border-right: 1px solid var(--border);
+  padding: 20px 16px;
+}
+.auditCounts {
+  padding: 0 12px;
+}
+.auditCounts strong {
+  font-size: 17px;
+}
+.auditCounts p {
+  margin: 3px 0 16px;
+}
+.auditIndex button {
+  display: flex;
+  justify-content: flex-start;
+  white-space: normal;
+  width: 100%;
+  text-align: left;
+  line-height: 1.45;
+  padding: 12px 14px;
+  margin: 0 0 7px;
+  background: transparent;
+  border-color: transparent;
+}
+.auditIndex button:first-of-type {
+  background: #212229;
+  color: #c9c4dc;
+  margin-bottom: 16px;
+}
+.auditIndex button:hover {
+  background: #23242d;
+}
+.auditIndex button.active {
+  background: #2a2539;
+  border-color: #927ccf;
+}
+.auditEntry {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 6px;
+}
+.auditEntry strong {
+  font-size: 14px;
+  font-weight: 550;
+}
+.auditEntry small,
+.auditMeta span,
+.auditContent > small {
+  color: #c5aeff;
+}
+.auditFrame .amber {
+  color: #f5c589;
+}
+.auditFrame .mint {
+  color: #86dbbb;
+}
+.auditContent {
+  width: min(100%, 984px);
+  margin: 0 auto;
+  padding: clamp(24px, 3.2vw, 64px);
+}
+.auditMeta {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.auditMeta span {
+  font-size: 13px;
+  font-weight: 550;
+}
+.auditContent h2 {
+  margin: 10px 0 12px;
+  font-size: clamp(22px, 2vw, 32px);
+  line-height: 1.25;
+  letter-spacing: -0.04em;
+}
+.auditContent h3 {
+  font-size: 16px;
+  margin: 27px 0 6px;
+}
+.auditContent p {
+  font-size: 15px;
+  line-height: 1.65;
+  color: #d1d1dc;
+  margin: 6px 0 14px;
+}
+.auditCompare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 12px 0 16px;
+}
+.auditRule {
+  padding: 20px;
+  background: #1b1c23;
+  border: 1px solid #373841;
+  border-radius: 12px;
+}
+.auditRule.new {
+  background: #172522;
+  border-color: #2f5347;
+}
+.auditRule.new small {
+  color: #8ee1c5;
+}
+.auditRule h4 {
+  margin: 10px 0 0;
+  font-size: 15px;
+}
+.auditRule p {
+  font-size: 14px;
+}
+.auditRule div,
+.auditContent .evidence,
+.auditCoverage {
+  color: #acafbd;
+  font-size: 13px;
+}
+.auditNotice {
+  background: #2a241d;
+  border: 1px solid #584532;
+  color: #ffd398;
+  padding: 18px 22px;
+  margin: 22px 0;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.auditNotice p {
+  font-size: 14px;
+}
+.auditNotice.success,
+.auditContent .selectedEdit {
+  color: #9be6c2;
+  background: #1b3129;
+  border-color: #3e6655;
+}
+.auditCoverage {
+  margin: 20px 0;
+}
+.auditCoverage div {
+  padding: 5px 0;
+}
+.auditContent button {
+  margin: 4px 6px 4px 0;
+}
+.auditFrame button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+@media (max-width: 1000px) {
+  .auditCompare {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .auditColumns {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(110px, 26%) minmax(0, 1fr);
+  }
+  .auditIndex {
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .auditFoot,
+  .auditBanner {
+    padding: 8px 12px;
+    gap: 4px;
+  }
+  .auditFoot .spacer,
+  #auditSaveStatus {
+    display: none;
+  }
+  .auditFoot button {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  .auditContent {
+    padding: 20px;
+  }
+  dialog:has(.auditFrame) .heading {
+    padding: 8px 16px;
+  }
+}
+
+.auditFoot span {
+  max-width: 36vw;
+  overflow-wrap: anywhere;
+  max-height: 48px;
+  overflow: auto;
+}
+.auditFrame #auditSaveStatus {
+  color: #94ceb8;
+}
+.auditFrame .auditEntry strong {
+  overflow-wrap: anywhere;
 }

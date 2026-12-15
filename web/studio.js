@@ -536,14 +536,36 @@ function rulesAudit(local) {
   const key = "tenet-rule-audit-" + s.id;
   const saved = JSON.parse(localStorage.getItem(key) || "{}");
   const refs = Object.keys(s.docs).filter((f) => !managedFiles.includes(f));
+  saved.reports ??= [];
+  const current = () => saved.reports[saved.active || 0];
+  function persist() {
+    try {
+      localStorage.setItem(key, JSON.stringify(saved));
+      return true;
+    } catch {
+      const error = dialog.querySelector("#error");
+      if (error)
+        error.textContent =
+          "Browser storage is full. This review is only available in this window.";
+      return false;
+    }
+  }
+  function workspace() {
+    auditWorkspace(saved, refs, persist, () => start(), workspace);
+  }
+
   function start(message = "") {
     modal(
       "Audit rules",
-      "<p>Compare " +
+      (current()
+        ? btn("previousAudit", "Back to findings", "arrow-left", "flat") +
+          "<p>Your current report and selections are saved. Running an audit creates a separate report.</p>"
+        : "") +
+        "<p>Compare " +
         s.p.rules.length +
         " approved rules with the team, processes, brief and handoff. Look for conflicts, duplicated effort, scope creep and ways to save time or tokens.</p>" +
         '<label>Optional focus<textarea name="focus" maxlength="1400" placeholder="Are routine fixes triggering a full build or an unnecessary review?">' +
-        esc(saved.focus) +
+        esc(saved.job ? saved.focus : (current()?.focus ?? saved.focus)) +
         "</textarea></label>" +
         (refs.length
           ? "<details><summary>Include reference documents · " +
@@ -555,7 +577,9 @@ function rulesAudit(local) {
                   '<label class="refChoice"><input type="checkbox" name="ref' +
                   i +
                   '" ' +
-                  (saved.include?.includes(f) ? "checked" : "") +
+                  ((current()?.include ?? saved.include)?.includes(f)
+                    ? "checked"
+                    : "") +
                   ">" +
                   esc(f) +
                   "</label>",
@@ -570,15 +594,25 @@ function rulesAudit(local) {
         '<div class="warn">' +
         esc(message) +
         "</div>",
-      "Run AI audit",
+      current() ? "Run separate audit" : "Run AI audit",
       (data) => {
         saved.job = crypto.randomUUID();
         saved.focus = data.focus;
         saved.include = refs.filter((f, j) => data["ref" + j]);
-        localStorage.setItem(key, JSON.stringify(saved));
+        if (!persist()) {
+          delete saved.job;
+          return;
+        }
         run(true);
       },
     );
+    const back = dialog.querySelector("[data-act=previousAudit]");
+    if (back) back.onclick = workspace;
+    if (back)
+      dialog.querySelector(".actions [data-act=close]").onclick = (event) => {
+        event.stopPropagation();
+        workspace();
+      };
     dialog.querySelector("textarea").focus();
   }
   function run(launch) {
@@ -589,100 +623,474 @@ function rulesAudit(local) {
         workBubble("Checking for conflicts and unnecessary work…") +
         "<p>You can close this window. Open Audit rules again to resume.</p></div>",
     );
-    trackJob($("#ruleProgress"), saved, launch ? "auditRules" : "", (state) => {
-      delete saved.job;
-      localStorage.removeItem(key);
-      if (state.state === "failed") return start(state.message);
-      report(state.result);
-    });
-  }
-  function report(result) {
-    const locked = result.rev !== s.rev || "docs/RULES.md" in s.pending;
-    const row = (r) =>
-      "<p><b>" +
-      esc(r.scope) +
-      "</b> · " +
-      esc(r.text) +
-      "</p><small>" +
-      esc(r.why) +
-      "</small>";
-    const edits = result.findings.filter((t) => t.action !== "discuss");
-    modal(
-      "Rule audit · " +
-        result.findings.length +
-        (result.findings.length === 1 ? " finding" : " findings"),
-      markdown(result.summary) +
-        (locked
-          ? '<p class="warn">Resolve pending rules or refresh the project, then run a fresh audit before applying changes.</p>' +
-            btn("page:Changes", "Open changes")
-          : "") +
-        result.findings
-          .map(
-            (t) =>
-              findings([t]) +
-              (t.action === "discuss"
-                ? ""
-                : '<div class="ruleFix"><div class="red">' +
-                  row(t.before) +
-                  "</div>" +
-                  (t.action === "edit"
-                    ? '<div class="green">' + row(t.replacement) + "</div>"
-                    : "<p>Remove this duplicate rule.</p>") +
-                  (locked
-                    ? ""
-                    : '<label class="refChoice"><input type="checkbox" name="edit' +
-                      t.rule +
-                      '"> ' +
-                      (t.action === "edit" ? "Replace" : "Remove") +
-                      " rule " +
-                      t.rule +
-                      "</label>") +
-                  "</div>"),
-          )
-          .join("") +
-        (!result.findings.length
-          ? "<p>No actionable issues found in the supplied documents.</p>"
-          : "") +
-        btn("repeatAudit", "Change focus", "scan-search"),
-      edits.length && !locked ? "Review selected edits" : "",
-      (data) => {
-        const chosen = edits.filter((t) => data["edit" + t.rule]);
-        if (!chosen.length)
-          throw Error("Select one or more suggested edits first.");
-        const project = structuredClone(s.p);
-        for (const t of chosen.sort((a, b) => b.rule - a.rule)) {
-          if (t.action === "edit") project.rules[t.rule - 1] = t.replacement;
-          else project.rules.splice(t.rule - 1, 1);
+    trackJob(
+      $("#ruleProgress"),
+      { job: saved.job, focus: saved.focus, include: saved.include },
+      launch ? "auditRules" : "",
+      (state) => {
+        delete saved.job;
+        if (state.state === "failed") {
+          persist();
+          return start(state.message);
         }
-        modal(
-          "Review " + chosen.length + " rule changes",
-          "<p>Only docs/RULES.md will change. The new version will appear in Activity.</p>" +
-            chosen
-              .map(
-                (t) =>
-                  '<article><div class="red">' +
-                  row(t.before) +
-                  "</div>" +
-                  (t.action === "edit"
-                    ? '<div class="green">' + row(t.replacement) + "</div>"
-                    : "<p>Remove rule</p>") +
-                  "</article>",
-              )
-              .join(""),
-          "Approve and save",
-          async () => {
-            const state = await api("save", { p: project, rev: result.rev });
-            apply(state);
-            toast("Approved rules updated");
-          },
-          btn("returnAudit", "Back"),
-        );
-        dialog.querySelector("[data-act=returnAudit]").onclick = () =>
-          report(result);
+        report(state.result);
       },
     );
-    dialog.querySelector("[data-act=repeatAudit]").onclick = () => start();
+  }
+  function report(result) {
+    saved.reports.unshift({
+      result,
+      focus: saved.focus,
+      include: saved.include || [],
+      selected: [],
+      current: 0,
+      time: Date.now(),
+    });
+    saved.active = 0;
+    workspace();
   }
   if (saved.job) return run(false);
+  if (current()) return workspace();
   start();
+}
+
+function auditWorkspace(saved, refs, persist, setup, reopen) {
+  const report = saved.reports[saved.active || 0],
+    { result, selected } = report,
+    items = result.findings;
+  const pending = "docs/RULES.md" in s.pending;
+  const stale = result.rev !== s.rev;
+  const locked = stale || pending || !!report.applied;
+  const editable = (t) => t.action === "edit" || t.action === "remove";
+  const count = items.filter(editable).length;
+  const sources = result.reviewed || [...managedFiles, ...report.include];
+  const omitted = refs.filter((f) => !sources.includes(f));
+  const title = (t) => t.title || t.problem;
+  const stamp = (r) =>
+    new Date(r.time).toLocaleString() +
+    " · " +
+    (r.focus || "General audit").slice(0, 58);
+  const status = (t, i) =>
+    report.applied?.includes(i)
+      ? "Saved"
+      : !editable(t)
+        ? "Needs follow-up"
+        : selected.includes(i)
+          ? "Selected"
+          : t.action === "remove"
+            ? "Removal proposed"
+            : "Edit proposed";
+  const button = (id, label, ic = "", cls = "", disable = false) =>
+    '<button type="button" data-audit="' +
+    id +
+    '" class="' +
+    cls +
+    '" ' +
+    (disable ? "disabled" : "") +
+    ">" +
+    (ic ? icon(ic) : "") +
+    esc(label) +
+    "</button>";
+  const row = (r, label, kind) =>
+    '<section class="auditRule ' +
+    kind +
+    '"><small>' +
+    label +
+    "</small><h4>" +
+    esc(r.scope) +
+    "</h4><p>" +
+    esc(r.text) +
+    "</p><div>" +
+    esc(r.why) +
+    "</div></section>";
+  function comparison(t) {
+    return (
+      '<div class="auditCompare">' +
+      row(t.before, "Current · Rule " + t.rule, "old") +
+      (t.action === "remove"
+        ? '<section class="auditRule old"><small>Proposed removal</small><p>Remove this entire rule and its rationale.</p></section>'
+        : row(t.replacement, "Proposed wording", "new")) +
+      "</div>"
+    );
+  }
+  const heading =
+    '<div class="auditTools"><select aria-label="Saved audits">' +
+    saved.reports
+      .map(
+        (r, i) =>
+          '<option value="' +
+          i +
+          '" ' +
+          (r === report ? "selected" : "") +
+          ">" +
+          esc(stamp(r)) +
+          "</option>",
+      )
+      .join("") +
+    "</select>" +
+    button("setup", "New audit", "scan-search") +
+    "</div>";
+  modal(
+    "Rule audit · " + s.p.name,
+    '<div class="auditFrame"><div class="auditBanner">' +
+      heading +
+      '<span id="auditSaveStatus"></span></div><div class="auditColumns"><div class="auditIndex"></div><section class="auditDetail"></section></div><div class="auditFoot"></div></div>',
+  );
+  const frame = $(".auditFrame"),
+    list = frame.querySelector(".auditIndex"),
+    detail = frame.querySelector(".auditDetail"),
+    foot = frame.querySelector(".auditFoot");
+  let reviewing = false,
+    busy = false;
+  function saveProgress() {
+    const ok = persist();
+    $("#auditSaveStatus").textContent = ok
+      ? "Saved in this browser"
+      : "Unsaved · storage full";
+    return ok;
+  }
+  function index() {
+    const y = list.scrollTop;
+    list.innerHTML =
+      '<div class="auditCounts"><strong>' +
+      items.length +
+      (items.length === 1 ? " finding" : " findings") +
+      "</strong><p>" +
+      count +
+      (count === 1 ? " proposed edit" : " proposed edits") +
+      " · " +
+      (items.length - count) +
+      (items.length - count === 1 ? " needs" : " need") +
+      " follow-up</p></div>" +
+      button(
+        "overview",
+        "Summary · " +
+          sources.length +
+          " reviewed / " +
+          omitted.length +
+          " excluded",
+        "files",
+        report.current < 0 && !reviewing ? "active" : "",
+      ) +
+      items
+        .map(
+          (t, i) =>
+            '<button type="button" class="auditEntry ' +
+            (report.current === i && !reviewing ? "active" : "") +
+            '" data-audit="' +
+            i +
+            '"><small class="' +
+            (!editable(t) ? "amber" : selected.includes(i) ? "mint" : "") +
+            '">' +
+            String(i + 1).padStart(2, "0") +
+            " · " +
+            status(t, i) +
+            (editable(t) ? " · Rule " + t.rule : "") +
+            "</small><strong>" +
+            esc(title(t)) +
+            "</strong></button>",
+        )
+        .join("");
+    list.scrollTop = y;
+  }
+  function coverage() {
+    return (
+      '<details class="auditCoverage"><summary>' +
+      sources.length +
+      " files reviewed · " +
+      omitted.length +
+      " references excluded</summary><p>Only reviewed files and their pending differences were supplied to AI.</p>" +
+      sources.map((f) => "<div>" + esc(f) + "</div>").join("") +
+      (omitted.length
+        ? "<h4>Excluded from this audit</h4>" +
+          omitted.map((f) => "<div>" + esc(f) + "</div>").join("") +
+          button("setup", "Choose references for a new audit", "plus")
+        : "") +
+      "</details>"
+    );
+  }
+  function notice() {
+    if (report.applied)
+      return (
+        '<div class="auditNotice success">Saved ' +
+        report.applied.length +
+        (report.applied.length === 1 ? " rule change" : " rule changes") +
+        " in version " +
+        report.version +
+        ". " +
+        (items.length - report.applied.length) +
+        (items.length - report.applied.length === 1
+          ? " other finding was"
+          : " other findings were") +
+        " left unchanged. Run a new audit to check the latest rules.</div>"
+      );
+    if (stale)
+      return (
+        '<div class="auditNotice">Read-only report from version ' +
+        result.rev +
+        ". The project has changed. Run a new audit before applying edits.</div>"
+      );
+    if (pending)
+      return (
+        '<div class="auditNotice">Pending changes to docs/RULES.md block saving. Review those changes and run a fresh audit. ' +
+        btn("page:Changes", "View changes") +
+        "</div>"
+      );
+    return "";
+  }
+  function draw(reset = true) {
+    index();
+    const i = report.current,
+      t = items[i],
+      chosen = selected.includes(i);
+    let html = notice();
+    if (!t) {
+      html +=
+        "<small>Audit overview · Version " +
+        result.rev +
+        "</small><h2>" +
+        esc(report.focus || "General rule audit") +
+        "</h2>" +
+        markdown(result.summary) +
+        coverage() +
+        "<p>Each finding is independent. Only selected rule edits can be saved. Follow-up items have no automatic change.</p>" +
+        button("setup", "Change focus & run a new audit", "scan-search") +
+        button("forget", "Delete saved report", "trash-2", "flat");
+    } else {
+      html +=
+        '<div class="auditMeta"><small>Finding ' +
+        (i + 1) +
+        " of " +
+        items.length +
+        " · " +
+        esc(t.kind) +
+        '</small><span class="' +
+        (editable(t) ? "" : "amber") +
+        '">' +
+        status(t, i) +
+        "</span></div><h2>" +
+        esc(title(t)) +
+        "</h2>" +
+        (t.title ? "<p>" + esc(t.problem) + "</p>" : "") +
+        "<h3>Recommendation</h3><p>" +
+        esc(t.fix) +
+        "</p>" +
+        (editable(t)
+          ? "<h3>" +
+            (t.action === "edit" ? "Replace" : "Remove") +
+            " rule " +
+            t.rule +
+            " · docs/RULES.md</h3>" +
+            comparison(t) +
+            (!locked
+              ? button(
+                  "toggle",
+                  chosen
+                    ? "Remove from selection"
+                    : "Select this " +
+                        (t.action === "edit" ? "edit" : "removal"),
+                  chosen ? "check-check" : "plus",
+                  chosen ? "selectedEdit" : "ask",
+                )
+              : "")
+          : '<div class="auditNotice"><strong>No edit included for this finding</strong><p>' +
+            esc(
+              t.unavailable ||
+                "This recommendation needs a separate decision or edits outside the rules file.",
+            ) +
+            "</p>Approving other findings will leave this item unchanged.</div>") +
+        '<h3>Evidence</h3><p class="evidence">' +
+        esc(t.source) +
+        "</p>" +
+        '<div class="choices">' +
+        button("discuss", "Discuss with AI", "sparkles") +
+        (!editable(t)
+          ? button("focus", "Re-audit this issue", "scan-search")
+          : "") +
+        "</div>";
+    }
+    detail.innerHTML = '<div class="auditContent">' + html + "</div>";
+    if (reset) detail.scrollTop = 0;
+    foot.innerHTML =
+      button("prev", "Previous", "arrow-left", "flat", i < 0) +
+      button("next", "Next", "arrow-right", "flat", i >= items.length - 1) +
+      '<div class="spacer"></div><span aria-live="polite">' +
+      (locked
+        ? "Read only"
+        : selected.length
+          ? "Selected · " +
+            selected.map((j) => "Rule " + items[j].rule).join(", ")
+          : count
+            ? "No edits selected"
+            : "No edits to approve") +
+      "</span>" +
+      button("close", "Close report", "", "flat") +
+      (locked || !count
+        ? ""
+        : button(
+            "review",
+            selected.length
+              ? "Review " +
+                  selected.length +
+                  " selected " +
+                  (selected.length === 1 ? "edit" : "edits")
+              : "Review selected edits",
+            "check",
+            "primary",
+            !selected.length,
+          ));
+    paint();
+    saveProgress();
+  }
+  function reviewSelected() {
+    reviewing = true;
+    index();
+    detail.innerHTML =
+      '<div class="auditContent"><small>Final review · docs/RULES.md only</small><h2>Confirm ' +
+      selected.length +
+      " rule " +
+      (selected.length === 1 ? "change" : "changes") +
+      "</h2><p>Only the edits below will be saved. All other documents stay unchanged.</p>" +
+      items
+        .map((t, i) =>
+          selected.includes(i)
+            ? "<h3>Finding " +
+              (i + 1) +
+              " · " +
+              esc(title(t)) +
+              "</h3>" +
+              comparison(t)
+            : "",
+        )
+        .join("") +
+      "<h3>Left unchanged · " +
+      (items.length - selected.length) +
+      "</h3>" +
+      items
+        .map((t, i) =>
+          !selected.includes(i)
+            ? "<p>Finding " +
+              (i + 1) +
+              " · " +
+              esc(title(t)) +
+              " <small>(" +
+              (editable(t) ? "Not selected" : "Needs follow-up") +
+              ")</small></p>"
+            : "",
+        )
+        .join("") +
+      "</div>";
+    detail.scrollTop = 0;
+    foot.innerHTML =
+      button("back", "Back to findings", "arrow-left") +
+      '<div class="spacer"></div>' +
+      button("save", "Approve and save", "check", "primary");
+    paint();
+  }
+  frame.querySelector("select").onchange = (e) => {
+    saved.active = +e.target.value;
+    reopen();
+  };
+  frame.onclick = async (e) => {
+    const action = e.target.closest("[data-audit]")?.dataset.audit;
+    if (!action || busy) return;
+    const t = items[report.current];
+    if (action === "setup") return setup();
+    if (action === "forget") {
+      if (
+        !confirm(
+          "Delete this saved audit from this browser? Project files stay unchanged.",
+        )
+      )
+        return;
+      saved.reports.splice(saved.active, 1);
+      saved.active = 0;
+      persist();
+      return saved.reports.length ? reopen() : setup();
+    }
+    if (action === "close") {
+      if (saveProgress()) dialog.close();
+      return;
+    }
+    if (action === "review") return reviewSelected();
+    if (action === "discuss") {
+      if (JSON.parse(localStorage.getItem("tenet-chat-" + s.id) || "{}").job) {
+        $("#error").textContent =
+          "An AI response is pending. Open Ask AI to finish that conversation first.";
+        return;
+      }
+      return ask(
+        "",
+        "Help me resolve this rule audit finding. Explain what to change, where, and why. " +
+          t.problem +
+          " Evidence: " +
+          t.source +
+          " Recommendation: " +
+          t.fix,
+      );
+    }
+    if (action === "focus") {
+      setup();
+      dialog.querySelector("textarea").value = (
+        "Revisit this finding and suggest a specific fix if supported. " +
+        t.problem +
+        " Sources: " +
+        t.source
+      ).slice(0, 1400);
+      return;
+    }
+    if (action === "save" && reviewing && !locked && selected.length) {
+      if (
+        selected.some(
+          (j) =>
+            !editable(items[j]) ||
+            JSON.stringify(items[j].before) !==
+              JSON.stringify(s.p.rules[items[j].rule - 1]),
+        )
+      ) {
+        $("#error").textContent = "Rule wording changed. Start a new audit.";
+        return;
+      }
+      busy = true;
+      frame.inert = true;
+      const project = structuredClone(s.p);
+      for (const edit of selected
+        .map((j) => items[j])
+        .sort((a, b) => b.rule - a.rule)) {
+        if (edit.action === "edit")
+          project.rules[edit.rule - 1] = edit.replacement;
+        else project.rules.splice(edit.rule - 1, 1);
+      }
+      try {
+        const next = await api("save", { p: project, rev: result.rev });
+        report.applied = [...selected];
+        report.version = next.rev;
+        report.current = -1;
+        persist();
+        apply(next);
+        act("audit");
+      } catch (err) {
+        frame.inert = false;
+        busy = false;
+        $("#error").textContent = err.message;
+      }
+      return;
+    }
+    reviewing = false;
+    if (action === "toggle" && !locked) {
+      if (selected.includes(report.current))
+        selected.splice(selected.indexOf(report.current), 1);
+      else selected.push(report.current);
+      return draw(false);
+    }
+    if (action === "overview") report.current = -1;
+    if (action === "next") report.current++;
+    if (action === "prev") report.current--;
+    if (/^\d+$/.test(action)) report.current = +action;
+    draw();
+    list.querySelector(".active")?.scrollIntoView({ block: "nearest" });
+  };
+  if (!items.length) report.current = -1;
+  draw();
+  list.querySelector(".active")?.scrollIntoView({ block: "nearest" });
 }

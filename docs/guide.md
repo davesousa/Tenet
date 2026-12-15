@@ -47,6 +47,10 @@ Request a specific correction to review a single rule, brief or legacy process l
 
 Rules → Audit rules accepts an optional focus and optional reference documents. The AI receives the six approved documents, included references and corresponding pending differences. Local checks are available without AI. Reopen Audit rules to resume a running audit. Select suggested edits, review the proposed replacements or removals, then approve to save only the rule file. Resolve pending rule changes first. Uncertain decisions and changes outside the rules remain suggestions.
 
+The full-screen report separates proposed edits from findings that need follow-up. Select a finding to see its evidence and recommendation. A follow-up explains why there is no rule edit to approve. Discuss with AI opens an unsent question with the finding attached. Re-audit this issue prepares a separate audit. Final review lists both the selected edits and everything left unchanged.
+
+Reports, selections and the open finding are stored per project in this browser. Reopen Audit rules to continue. New audit keeps earlier reports available in the date and focus menu. The summary lists included and excluded documents and offers Delete saved report. Older project revisions are read-only. Clearing browser data removes this history.
+
 ## Where things live
 
 By default each project gets its own new folder under `~/TenetProjects`. Set TENET_HOME before launch to choose another parent, or TENET_PORT to change the port. Existing AgentSwarm workspaces with a .state directory continue to open in place. SWARM_HOME, SWARM_PORT and the original archive and browser storage keys remain supported. Back up the entire parent including hidden state. For this prototype keep project folder names stable and use one server per parent.
