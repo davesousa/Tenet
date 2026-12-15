@@ -7,9 +7,12 @@ function markdown(text) {
   return '<div class="prose">' + renderer.render(text) + "</div>";
 }
 
+const unsavedChats = new Map();
 function ask(file, prompt) {
   const key = "tenet-chat-" + s.id;
-  const chat = JSON.parse(localStorage.getItem(key) || '{"history":[]}');
+  const chat =
+    unsavedChats.get(key) ||
+    JSON.parse(localStorage.getItem(key) || '{"history":[]}');
   const files = [
     ...new Set([...Object.keys(s.docs), ...Object.keys(s.observed)]),
   ];
@@ -24,18 +27,29 @@ function ask(file, prompt) {
   if (!chat.job && file) chat.file = file;
   if (!chat.job && !chat.question && !file) chat.file = "";
   function persist() {
-    localStorage.setItem(key, JSON.stringify(chat));
+    try {
+      localStorage.setItem(key, JSON.stringify(chat));
+      unsavedChats.delete(key);
+    } catch {
+      unsavedChats.set(key, chat);
+    }
+    const note = dialog.querySelector(".chatStorage");
+    if (note)
+      note.textContent = unsavedChats.has(key)
+        ? "Storage full · Keep this tab open to preserve recent edits."
+        : "";
   }
   function display(launch = false) {
-    persist();
     const last = chat.history.at(-1);
     modal(
       "Ask AI",
       '<div class="conversation"><small>' +
         esc(s.p.name) +
-        ' · GPT-6.3 Astra High</small><div class="messages">' +
+        ' · GPT-6.3 Astra High</small><div class="chatStorage warn" role="status"></div><div class="messages" role="log" aria-label="Project conversation">' +
         (!chat.history.length && !chat.job
-          ? '<h3>What would you like to know?</h3><p>Ask about your team, a workflow or a rule. I’ll look for the relevant project documents.</p><div class="choices">' +
+          ? '<div class="chatStart">' +
+            icon("sparkles") +
+            '<h3>What would you like to know?</h3><p>Ask about a role, workflow or rule. You’ll review any proposal before it changes a file.</p><div class="choices">' +
             [
               "What’s slowing down this process?",
               "Which rules might be too broad?",
@@ -43,7 +57,7 @@ function ask(file, prompt) {
             ]
               .map((x) => '<button type="button">' + x + "</button>")
               .join("") +
-            "</div>"
+            "</div></div>"
           : "") +
         dialogue(chat.history) +
         (chat.job
@@ -54,14 +68,22 @@ function ask(file, prompt) {
           : "") +
         (chat.error ? '<p class="warn">' + esc(chat.error) + "</p>" : "") +
         "</div>" +
-        (last?.review && last.review.rev === s.rev && !chat.job
-          ? btn(
-              "reviewChat",
-              "Review proposed change · " + last.review.file,
-              "file-diff",
-              "ask",
-            )
-          : "") +
+        (last?.savedVersion
+          ? '<p class="chatOutcome">Saved ' +
+            esc(last.review.file) +
+            " · Version " +
+            last.savedVersion +
+            "</p>"
+          : last?.review && last.review.rev === s.rev && !chat.job
+            ? btn(
+                "reviewChat",
+                "Review proposed change · " + last.review.file,
+                "file-diff",
+                "ask",
+              )
+            : last?.review && !chat.job
+              ? '<p class="warn">The project changed. Ask again for a current proposal.</p>'
+              : "") +
         '<div class="chatTools"><label>' +
         icon("paperclip") +
         '<select aria-label="Optional document">' +
@@ -75,7 +97,7 @@ function ask(file, prompt) {
               (chat.file === f ? "selected" : "") +
               ">" +
               esc(f) +
-              (f in s.pending ? " · pending" : "") +
+              (f in s.pending ? " · on disk, unreviewed" : "") +
               "</option>",
           )
           .join("") +
@@ -84,7 +106,11 @@ function ask(file, prompt) {
         "</div>" +
         '<textarea placeholder="Ask anything about this project…" aria-label="Message">' +
         esc(chat.job ? "" : chat.question) +
-        '</textarea><div class="gBar"><small>Shares relevant project text, changes, recent activity and chat with Codex.</small>' +
+        '</textarea><div class="gBar"><small>' +
+        (chat.job
+          ? "Reopen Ask AI to resume this reply."
+          : "Codex receives relevant project text, changes, recent activity and chat. Shift+Enter adds a line.") +
+        "</small>" +
         btn("sendAI", chat.error ? "Retry" : "Send", "arrow-up", "primary") +
         "</div></div>",
     );
@@ -93,6 +119,7 @@ function ask(file, prompt) {
       input = box.querySelector("textarea"),
       pick = box.querySelector("select");
     log.scrollTop = log.scrollHeight;
+    persist();
     if (chat.job) {
       box
         .querySelectorAll("input,select,textarea,button")
@@ -143,12 +170,14 @@ function ask(file, prompt) {
       (el) =>
         (el.onclick = () => {
           input.value = el.textContent;
+          input.oninput();
           input.focus();
         }),
     );
     box.querySelector("[data-act=clearChat]").onclick = () => {
       if (confirm("Clear this project’s chat in this browser?")) {
         localStorage.removeItem(key);
+        unsavedChats.delete(key);
         ask();
       }
     };
@@ -159,7 +188,12 @@ function ask(file, prompt) {
           chat.error = "Project changed. Ask again to update this proposal.";
           return display();
         }
-        showReview(last.review, last.question);
+        showReview(
+          last.review,
+          last.reviewRequest || last.question,
+          last,
+          persist,
+        );
       };
     function send() {
       if (chat.job || !input.value.trim()) return;
@@ -174,19 +208,20 @@ function ask(file, prompt) {
   }
   display();
 }
-function showReview(r, request) {
+function showReview(r, request, turn, persist) {
   const { file, recommendation, line } = r;
   const source = s.observed[file] || "",
     lines = source.split("\n"),
     old = lines[line - 1];
   const actionable = recommendation !== "advice";
   const names = { keep: "Keep", edit: "Edit", remove: "Remove" };
-  let choice = recommendation;
+  let choice = turn.reviewDraft?.choice || recommendation;
+  const pending = file in s.pending;
   modal(
-    "Codex review",
-    '<small class="citation">' +
+    actionable ? "Review AI proposal" : "AI advice",
+    '<div class="chatStorage warn" role="status"></div><small class="citation">' +
       esc(file) +
-      (actionable ? " · Line " + line : "") +
+      (actionable ? " · Line " + line + " · Proposed only" : "") +
       "</small>" +
       markdown(r.answer) +
       (actionable
@@ -196,12 +231,15 @@ function showReview(r, request) {
             .map(([k, v]) => btn("pick:" + k, v))
             .join(
               "",
-            )}</div><div id="before"></div><label id="replacement">Proposed wording<textarea>${esc(r.replacement || old)}</textarea></label><div id="effect"></div></div>`
+            )}</div><div id="before"></div><label id="replacement">Proposed wording<textarea>${esc(turn.reviewDraft?.replacement ?? (r.replacement || old))}</textarea></label><div id="effect"></div></div>`
         : "") +
       "<label>Optional feedback" +
       (r.question ? "<p>" + esc(r.question) + "</p>" : "") +
-      '<textarea name="feedback" placeholder="Tell Codex what to change or clarify…"></textarea></label>' +
+      '<textarea name="feedback" placeholder="Tell Codex what to change or clarify…">' +
+      esc(turn.reviewDraft?.feedback) +
+      "</textarea></label>" +
       btn("refine", "Revise with Codex", "sparkles", "ask") +
+      btn("backChat", "Back to chat", "arrow-left", "flat") +
       '<p id="progress" role="status"></p>',
     actionable ? "Approve change" : "",
     async () => {
@@ -211,6 +249,9 @@ function showReview(r, request) {
         return toast("Kept current wording");
       }
       const state = await api("approve", { file, rev: r.rev, revision });
+      turn.savedVersion = state.rev;
+      delete turn.reviewDraft;
+      persist();
       apply(state);
       toast("Saved " + file);
     },
@@ -218,6 +259,17 @@ function showReview(r, request) {
   const form = dialog.querySelector("form"),
     feedback = form.elements.feedback;
   const replacement = form.querySelector("#replacement textarea");
+  form.querySelector("[data-act=backChat]").onclick = () => ask();
+  function remember() {
+    turn.reviewDraft = {
+      choice,
+      replacement: replacement?.value,
+      feedback: feedback.value,
+    };
+    persist();
+  }
+  feedback.oninput = remember;
+  persist();
   function proposed() {
     const copy = [...lines];
     if (choice === "edit") copy[line - 1] = replacement.value.trim();
@@ -233,6 +285,7 @@ function showReview(r, request) {
     return copy.join("\n");
   }
   function preview() {
+    remember();
     form
       .querySelectorAll(".options button")
       .forEach((b) =>
@@ -248,14 +301,17 @@ function showReview(r, request) {
     const revision = proposed();
     $("#effect").innerHTML =
       (choice === "remove" ? "<p>This line will be removed.</p>" : "") +
-      (file in s.pending
-        ? "<details open><summary>Approving resolves this entire file. Review the final text below.</summary><pre>" +
+      (pending
+        ? '<p class="warn">External edits are already on disk. Approval accepts every pending change in this file, including lines outside this proposal.</p><details open><summary>Final file · ' +
+          esc(file) +
+          "</summary><pre>" +
           esc(revision) +
           "</pre></details>"
         : "");
     const approve = form.querySelector("button.primary");
-    approve.textContent =
-      choice === "keep"
+    approve.textContent = pending
+      ? "Approve entire file"
+      : choice === "keep"
         ? "Keep current wording"
         : choice === "remove"
           ? "Approve removal"
@@ -303,7 +359,13 @@ function showReview(r, request) {
       .forEach((el) => (el.disabled = true));
     try {
       const result = await api("ask", { file, question, rev: r.rev });
-      if (form.isConnected && dialog.open) showReview(result, question);
+      if (form.isConnected && dialog.open) {
+        turn.review = result;
+        turn.reviewRequest = question;
+        delete turn.reviewDraft;
+        persist();
+        showReview(result, question, turn, persist);
+      }
     } catch (e) {
       progress.textContent = e.message;
     } finally {

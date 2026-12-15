@@ -9,7 +9,7 @@
 .stackBar {
   padding: 11px 30px;
   border-bottom: 1px solid var(--border);
-  background: #15161af5;
+  background: var(--raised);
   flex: none;
   position: relative;
   z-index: 4;
@@ -26,22 +26,22 @@
 }
 .stackSelect > svg:first-child,
 .preset > svg:first-child {
-  color: #bca7ff;
+  color: var(--accent);
 }
 .stackStatus {
   font-size: 11px;
   font-weight: 550;
-  color: #cfbdff;
-  border: 1px solid #514565;
-  background: #30283f;
+  color: var(--accent);
+  border: 1px solid var(--line);
+  background: var(--soft);
   padding: 4px 8px;
   border-radius: 6px;
   gap: 6px;
 }
 .stackStatus.live {
-  color: #9edfc7;
-  border-color: #314e45;
-  background: #1d322c;
+  color: var(--good);
+  border-color: var(--line);
+  background: var(--soft);
 }
 .stackStatus:before {
   content: "";
@@ -55,8 +55,8 @@
 }
 .stackRow,
 .preset {
-  background: #1f2026;
-  border: 1px solid #34353c;
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 11px 12px;
   margin-bottom: 10px;
@@ -99,21 +99,21 @@
   margin-top: 4px;
 }
 .pinned svg {
-  color: #f4c278;
-  fill: #f4c278;
+  color: var(--warn);
+  fill: var(--warn);
 }
 .node.multi {
   border-style: dashed;
-  border-color: #7f71a5;
+  border-color: var(--accent);
   box-shadow:
-    0 5px 0 -2px #282533,
-    0 6px 0 -2px #695783;
+    0 5px 0 -2px var(--wash),
+    0 6px 0 -2px var(--accent);
 }
 .node.multi small {
-  color: #ccb8fd;
+  color: var(--accent);
 }
 #capacity {
-  border-left: 2px solid #8264c4;
+  border-left: 2px solid var(--accent);
   padding-left: 12px;
 }
 #capacity[hidden] {
@@ -181,19 +181,19 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #cfbfff;
+  color: var(--accent);
 }
 .jobHead #elapsed {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
 .jobBox {
-  background: #14151a;
-  border: 1px solid #363641;
+  background: var(--bg);
+  border: 1px solid var(--line);
   padding: 16px 18px;
   border-radius: 12px;
 }
 .jobBox #jobStatus {
-  color: #ece9fa;
+  color: var(--text);
   font-size: 14px;
 }

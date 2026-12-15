@@ -2,38 +2,95 @@ let processIndex = 0,
   draftSpec = null,
   studio = null;
 const creatorKey = () => "tenet-creator-" + s.id;
-function rememberCreator() {
-  if (studio)
+let flowSaved = true;
+const hasProcessDraft = () => !!localStorage.getItem(creatorKey());
+function checkpointProcess() {
+  if (!flowDraft && !studio) return true;
+  try {
+    const first = !hasProcessDraft();
     localStorage.setItem(
       creatorKey(),
-      JSON.stringify({ studio, flowDraft, draftSpec }),
+      JSON.stringify({
+        rev: studio?.rev ?? s.rev,
+        index: processIndex,
+        studio,
+        flowDraft,
+        draftSpec,
+        flowReview,
+        priorChart,
+        activeStep,
+        flowPositions,
+        name: processSettings().name,
+      }),
     );
+    if (first) {
+      renderRail();
+      paint();
+    }
+    flowSaved = true;
+  } catch {
+    if (flowSaved)
+      toast("Storage full. Keep this window open and review your draft.");
+    flowSaved = false;
+  }
+  const status = $(".flowDraftStatus");
+  if (status)
+    status.textContent = flowSaved
+      ? "Draft in this browser"
+      : "Unsaved · storage full";
+  return flowSaved;
+}
+function rememberCreator() {
+  return checkpointProcess();
 }
 function resumeCreator() {
   const saved = JSON.parse(localStorage.getItem(creatorKey()));
   if (!saved) return;
-  if (saved.studio.rev !== s.rev) {
+  if ((saved.rev ?? saved.studio?.rev) !== s.rev) {
     return modal(
-      "Project changed",
-      "<p>This interview started before the latest project update. Its draft cannot replace the current process. Copy any answers you want to reuse.</p>" +
-        dialogue(saved.studio.history) +
-        "<p>" +
-        esc(saved.studio.question) +
-        "</p>",
-      "Discard old interview",
+      "Earlier process draft",
+      "<p>The project changed since this draft was saved. Copy any useful work before discarding it. Current files stay unchanged.</p>" +
+        dialogue(saved.studio?.history || []) +
+        "<pre>" +
+        esc(saved.studio?.question) +
+        "</pre>" +
+        "<pre>" +
+        esc(
+          JSON.stringify(
+            {
+              settings: saved.draftSpec || saved.studio?.spec,
+              steps: saved.flowDraft,
+            },
+            null,
+            2,
+          ),
+        ) +
+        "</pre>",
+      "Discard old draft",
       () => {
         localStorage.removeItem(creatorKey());
+        renderRail();
         dialog.close();
         renderProcess();
       },
     );
   }
   studio = saved.studio;
-  if (saved.flowDraft)
-    openDraft(studio.index, saved.draftSpec, saved.flowDraft);
-  if (!saved.flowDraft || studio.job) {
-    $(".flowTop").outerHTML = processBar();
-    paint();
+  if (saved.flowDraft) {
+    processIndex = saved.index ?? studio.index;
+    draftSpec = saved.draftSpec;
+    flowDraft = saved.flowDraft;
+    flowReview = saved.flowReview || null;
+    priorChart = saved.priorChart || null;
+    flowPositions = saved.flowPositions || [];
+    activeStep = saved.activeStep || 0;
+    flowEditorOpen = true;
+    dialog.close();
+    renderProcess();
+    focusStep();
+  }
+  if (!saved.flowDraft || studio?.job) {
+    refreshProcessBar();
     interviewWindow();
   }
 }
@@ -55,49 +112,27 @@ const processLayoutKey = () =>
 const workBubble = (text) =>
   '<div class="waiting" role="status"><span></span>' + esc(text) + "</div>";
 function processBar() {
-  const dirty = !!flowDraft,
-    spec = processSettings(),
-    saved = !!localStorage.getItem(creatorKey());
+  const spec = processSettings(),
+    saved = !flowDraft && !studio && hasProcessDraft();
   return (
     '<div class="flowTop">' +
-    (dirty
-      ? "<strong>" + esc(spec.name) + " · Draft</strong>"
-      : btn("flowList", spec.name, "chevron-down")) +
-    btn(
-      "flowSettings",
-      spec.intent,
-      "sliders-horizontal",
-      "intent",
-      "Edit intent and scope",
-    ) +
-    "<small>" +
-    steps().length +
-    ' steps</small><div class="spacer"></div>' +
-    (dirty
-      ? btn("flowDiscard", "Discard")
-      : btn("flowText", "Document", "file-text")) +
-    ((flowDraft && studio) || (!dirty && !studio)
-      ? btn(
-          "flowBuild",
-          studio ? "Continue interview" : "Rebuild with AI",
-          "sparkles",
-          "ask",
-        )
-      : "") +
-    btn("flowAudit", "Audit process", "scan-search") +
-    (!dirty && saved && !studio
-      ? btn("flowResume", "Resume interview", "history", "ask")
-      : "") +
-    (dirty
-      ? btn("flowSave", "Review changes", "check", "primary")
-      : btn(
-          "flowNew",
-          studio ? "Resume creator" : "New process",
-          "plus",
-          "primary",
-        )) +
+    (flowDraft
+      ? '<strong title="' + esc(spec.name) + '">' + esc(spec.name) + "</strong>"
+      : btn("flowList", spec.name, "chevron-down", "flowPicker")) +
+    (studio && !flowDraft
+      ? btn("flowBuild", "Resume interview", "history")
+      : saved
+        ? btn("flowResume", "Resume draft", "history", "primary")
+        : '<span class="flowState">' +
+          (flowDraft ? "Draft" : processIndex ? "Specialist" : "Default") +
+          "</span>") +
     "</div>"
   );
+}
+function refreshProcessBar() {
+  const bar = $(".contextBar");
+  if (bar) bar.innerHTML = processBar();
+  paint();
 }
 function chooseProcess() {
   modal(
@@ -228,8 +263,7 @@ function processSetup(mode) {
       const index = fresh ? specs().length : processIndex;
       if (data.method === "ai" || !fresh) {
         studio = { index, spec: next, mode, history: [], rev: s.rev };
-        $(".flowTop").outerHTML = processBar();
-        paint();
+        refreshProcessBar();
         return interviewWindow();
       }
       const source =
@@ -346,6 +380,7 @@ function openDraft(index, spec, flow) {
   processIndex = index;
   draftSpec = spec;
   flowDraft = structuredClone(flow);
+  flowEditorOpen = true;
   activeStep = 0;
   flowPositions = [];
   flowReview = null;
@@ -423,7 +458,7 @@ function interviewWindow(launch = false) {
         : "") +
       '</div><p class="warn">' +
       esc(a.error || "") +
-      '</p><textarea placeholder="Describe your goals, constraints or feedback…" ' +
+      '</p><textarea aria-label="Interview response" placeholder="Describe your goals, constraints or feedback…" ' +
       (a.job ? "disabled" : "") +
       ">" +
       esc(a.job ? "" : a.question || "") +
@@ -474,6 +509,7 @@ function interviewWindow(launch = false) {
       a.history.push({ question: a.question, answer: result.answer });
       a.question = "";
       if (!a.generate) return interviewWindow();
+      preserveChart();
       for (const k of ["use", "skip", "handoff"])
         a.spec[k] = result[k] || a.spec[k];
       openDraft(a.index, a.spec, result.flow);
@@ -495,8 +531,9 @@ function sendInterview(generate) {
 function studioAction(key, id) {
   if (key === "flowResume") return resumeCreator();
   if (
-    (key === "flowNew" || key === "flowBuild") &&
+    (key === "flowNew" || key === "flowBuild" || key === "flowSettings") &&
     !studio &&
+    !flowDraft &&
     localStorage.getItem(creatorKey())
   )
     return resumeCreator();
@@ -509,8 +546,15 @@ function studioAction(key, id) {
   if (key === "flowSend" || key === "flowGenerate")
     return sendInterview(key === "flowGenerate");
   if (key === "flowCancelStudio") {
+    if (
+      !confirm(
+        "End this interview and clear the conversation? Any chart draft will stay available.",
+      )
+    )
+      return;
     localStorage.removeItem(creatorKey());
     studio = null;
+    renderRail();
     dialog.close();
     return renderProcess();
   }
@@ -672,14 +716,16 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
     (r.focus || "General audit").slice(0, 58);
   const status = (t, i) =>
     report.applied?.includes(i)
-      ? "Saved"
+      ? "Applied to file"
       : !editable(t)
         ? "Needs follow-up"
-        : selected.includes(i)
-          ? "Selected"
-          : t.action === "remove"
-            ? "Removal proposed"
-            : "Edit proposed";
+        : report.applied
+          ? "Left unchanged"
+          : selected.includes(i)
+            ? "Selected for review"
+            : t.action === "remove"
+              ? "Removal proposed"
+              : "Edit proposed";
   const button = (id, label, ic = "", cls = "", disable = false) =>
     '<button type="button" data-audit="' +
     id +
@@ -706,10 +752,20 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
   function comparison(t) {
     return (
       '<div class="auditCompare">' +
-      row(t.before, "Current · Rule " + t.rule, "old") +
+      row(
+        t.before,
+        "Approved at revision " + result.rev + " · Rule " + t.rule,
+        "old",
+      ) +
       (t.action === "remove"
         ? '<section class="auditRule old"><small>Proposed removal</small><p>Remove this entire rule and its rationale.</p></section>'
-        : row(t.replacement, "Proposed wording", "new")) +
+        : row(
+            t.replacement,
+            report.applied?.includes(items.indexOf(t))
+              ? "Applied wording"
+              : "AI proposal",
+            "new",
+          )) +
       "</div>"
     );
   }
@@ -734,18 +790,21 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
     "Rule audit · " + s.p.name,
     '<div class="auditFrame"><div class="auditBanner">' +
       heading +
-      '<span id="auditSaveStatus"></span></div><div class="auditColumns"><div class="auditIndex"></div><section class="auditDetail"></section></div><div class="auditFoot"></div></div>',
+      '<span id="auditSaveStatus"></span></div><div class="auditColumns"><div class="auditIndex" role="region" aria-label="Findings"></div><section class="auditDetail" aria-label="Finding details" tabindex="-1"></section></div><div class="auditFoot"></div></div>',
   );
   const frame = $(".auditFrame"),
     list = frame.querySelector(".auditIndex"),
     detail = frame.querySelector(".auditDetail"),
     foot = frame.querySelector(".auditFoot");
   let reviewing = false,
+    preview,
+    project,
+    filter = "all",
     busy = false;
   function saveProgress() {
     const ok = persist();
     $("#auditSaveStatus").textContent = ok
-      ? "Saved in this browser"
+      ? "Report saved in this browser"
       : "Unsaved · storage full";
     return ok;
   }
@@ -762,6 +821,24 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
       (items.length - count) +
       (items.length - count === 1 ? " needs" : " need") +
       " follow-up</p></div>" +
+      '<div class="auditFilters" role="group" aria-label="Filter findings">' +
+      [
+        ["all", "All"],
+        ["edits", "Edits"],
+        ["follow", "Follow-up"],
+      ]
+        .map(
+          ([value, label]) =>
+            '<button type="button" data-audit="filter-' +
+            value +
+            '" aria-pressed="' +
+            (filter === value) +
+            '">' +
+            label +
+            "</button>",
+        )
+        .join("") +
+      "</div>" +
       button(
         "overview",
         "Summary · " +
@@ -773,24 +850,32 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
         report.current < 0 && !reviewing ? "active" : "",
       ) +
       items
-        .map(
-          (t, i) =>
-            '<button type="button" class="auditEntry ' +
-            (report.current === i && !reviewing ? "active" : "") +
-            '" data-audit="' +
-            i +
-            '"><small class="' +
-            (!editable(t) ? "amber" : selected.includes(i) ? "mint" : "") +
-            '">' +
-            String(i + 1).padStart(2, "0") +
-            " · " +
-            status(t, i) +
-            (editable(t) ? " · Rule " + t.rule : "") +
-            "</small><strong>" +
-            esc(title(t)) +
-            "</strong></button>",
+        .map((t, i) =>
+          filter !== "all" && (filter === "edits") !== editable(t)
+            ? ""
+            : '<button type="button" aria-current="' +
+              (report.current === i && !reviewing) +
+              '" class="auditEntry ' +
+              (report.current === i && !reviewing ? "active" : "") +
+              '" data-audit="' +
+              i +
+              '"><small class="' +
+              (!editable(t) ? "amber" : selected.includes(i) ? "mint" : "") +
+              '">' +
+              String(i + 1).padStart(2, "0") +
+              " · " +
+              status(t, i) +
+              (editable(t) ? " · Rule " + t.rule : "") +
+              "</small><strong>" +
+              esc(title(t)) +
+              "</strong></button>",
         )
         .join("");
+    if (!list.querySelector(".auditEntry"))
+      list.insertAdjacentHTML(
+        "beforeend",
+        '<p class="auditEmpty">No findings in this view.</p>',
+      );
     list.scrollTop = y;
   }
   function coverage() {
@@ -815,14 +900,16 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
         '<div class="auditNotice success">Saved ' +
         report.applied.length +
         (report.applied.length === 1 ? " rule change" : " rule changes") +
-        " in version " +
+        " in docs/RULES.md · Revision " +
         report.version +
         ". " +
         (items.length - report.applied.length) +
         (items.length - report.applied.length === 1
           ? " other finding was"
           : " other findings were") +
-        " left unchanged. Run a new audit to check the latest rules.</div>"
+        " left unchanged. Run a new audit to check the latest rules." +
+        btn("page:Activity", "Open History", "history") +
+        "</div>"
       );
     if (stale)
       return (
@@ -833,7 +920,7 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
     if (pending)
       return (
         '<div class="auditNotice">Pending changes to docs/RULES.md block saving. Review those changes and run a fresh audit. ' +
-        btn("page:Changes", "View changes") +
+        btn("page:Changes", "Open Review") +
         "</div>"
       );
     return "";
@@ -872,6 +959,9 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
         esc(title(t)) +
         "</h2>" +
         (t.title ? "<p>" + esc(t.problem) + "</p>" : "") +
+        '<div class="auditEvidence"><strong>Evidence</strong><p class="evidence">' +
+        esc(t.source) +
+        "</p></div>" +
         "<h3>Recommendation</h3><p>" +
         esc(t.fix) +
         "</p>" +
@@ -899,9 +989,6 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
                 "This recommendation needs a separate decision or edits outside the rules file.",
             ) +
             "</p>Approving other findings will leave this item unchanged.</div>") +
-        '<h3>Evidence</h3><p class="evidence">' +
-        esc(t.source) +
-        "</p>" +
         '<div class="choices">' +
         button("discuss", "Discuss with AI", "sparkles") +
         (!editable(t)
@@ -909,7 +996,14 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
           : "") +
         "</div>";
     }
-    detail.innerHTML = '<div class="auditContent">' + html + "</div>";
+    detail.innerHTML =
+      '<div class="auditContent"><div class="auditState">' +
+      (report.applied
+        ? "Saved decision"
+        : "AI audit · Revision " + result.rev + " · No files changed") +
+      "</div>" +
+      html +
+      "</div>";
     if (reset) detail.scrollTop = 0;
     foot.innerHTML =
       button("prev", "Previous", "arrow-left", "flat", i < 0) +
@@ -918,8 +1012,7 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
       (locked
         ? "Read only"
         : selected.length
-          ? "Selected · " +
-            selected.map((j) => "Rule " + items[j].rule).join(", ")
+          ? "Selected · " + selected.length + " of " + count + " proposed edits"
           : count
             ? "No edits selected"
             : "No edits to approve") +
@@ -942,7 +1035,37 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
     paint();
     saveProgress();
   }
-  function reviewSelected() {
+  async function reviewSelected() {
+    if (locked || !selected.length) return;
+    project = structuredClone(s.p);
+    for (const edit of selected
+      .map((j) => items[j])
+      .sort((a, b) => b.rule - a.rule)) {
+      if (edit.action === "edit")
+        project.rules[edit.rule - 1] = edit.replacement;
+      else project.rules.splice(edit.rule - 1, 1);
+    }
+    frame.inert = busy = true;
+    try {
+      const response = await api("savePreview", {
+        p: project,
+        rev: result.rev,
+      });
+      if (!frame.isConnected || !dialog.open) return;
+      preview = response.changes;
+      if (Object.keys(preview).length !== 1 || !("docs/RULES.md" in preview))
+        throw Error(
+          "The file changes no longer match these rules. Run a new audit.",
+        );
+    } catch (error) {
+      frame
+        .closest("form")
+        ?.querySelector("#error")
+        ?.replaceChildren(error.message);
+      return;
+    } finally {
+      frame.inert = busy = false;
+    }
     reviewing = true;
     index();
     detail.innerHTML =
@@ -963,6 +1086,9 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
             : "",
         )
         .join("") +
+      '<details class="auditDiff"><summary>Exact file changes · docs/RULES.md</summary>' +
+      diff(preview["docs/RULES.md"]) +
+      "</details>" +
       "<h3>Left unchanged · " +
       (items.length - selected.length) +
       "</h3>" +
@@ -984,7 +1110,8 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
     foot.innerHTML =
       button("back", "Back to findings", "arrow-left") +
       '<div class="spacer"></div>' +
-      button("save", "Approve and save", "check", "primary");
+      button("save", "Save RULES.md", "check", "primary");
+    detail.focus();
     paint();
   }
   frame.querySelector("select").onchange = (e) => {
@@ -995,6 +1122,13 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
     const action = e.target.closest("[data-audit]")?.dataset.audit;
     if (!action || busy) return;
     const t = items[report.current];
+    if (action.startsWith("filter-")) {
+      filter = action.slice(7);
+      index();
+      list.querySelector('[data-audit="' + action + '"]').focus();
+      paint();
+      return;
+    }
     if (action === "setup") return setup();
     if (action === "forget") {
       if (
@@ -1053,16 +1187,13 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
       }
       busy = true;
       frame.inert = true;
-      const project = structuredClone(s.p);
-      for (const edit of selected
-        .map((j) => items[j])
-        .sort((a, b) => b.rule - a.rule)) {
-        if (edit.action === "edit")
-          project.rules[edit.rule - 1] = edit.replacement;
-        else project.rules.splice(edit.rule - 1, 1);
-      }
       try {
-        const next = await api("save", { p: project, rev: result.rev });
+        const next = await api("save", {
+          source: "audit",
+          p: project,
+          rev: result.rev,
+          preview,
+        });
         report.applied = [...selected];
         report.version = next.rev;
         report.current = -1;
@@ -1081,13 +1212,20 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
       if (selected.includes(report.current))
         selected.splice(selected.indexOf(report.current), 1);
       else selected.push(report.current);
-      return draw(false);
+      draw(false);
+      frame
+        .querySelector('[data-audit="toggle"]')
+        ?.focus({ preventScroll: true });
+      return;
     }
     if (action === "overview") report.current = -1;
-    if (action === "next") report.current++;
-    if (action === "prev") report.current--;
+    if (action === "next" || action === "prev") {
+      filter = "all";
+      report.current += action === "next" ? 1 : -1;
+    }
     if (/^\d+$/.test(action)) report.current = +action;
     draw();
+    detail.focus({ preventScroll: true });
     list.querySelector(".active")?.scrollIntoView({ block: "nearest" });
   };
   if (!items.length) report.current = -1;

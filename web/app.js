@@ -21,13 +21,13 @@ let s,
   drag,
   pendingRequest = false;
 const colors = [
-  "#b499ff",
-  "#fb91c1",
-  "#73b9ff",
-  "#ffbd6e",
-  "#ed98e2",
-  "#70dfcc",
-  "#a1de83",
+  "#9943fa",
+  "#0854ff",
+  "#13bf72",
+  "#f2a117",
+  "#fc4995",
+  "#00bcd8",
+  "#ee6744",
 ];
 const faces = [
   [
@@ -138,12 +138,25 @@ async function api(action, data = {}) {
   if (body.error) throw Error(body.error);
   return body;
 }
+function rememberSetting(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    toast("Browser storage full. This preference is temporary.");
+  }
+}
 function apply(state) {
-  if (s?.id !== state.id || s?.p.process !== state.p.process) resetFlow();
+  if (editing) closeEditor();
+  if (
+    s?.id !== state.id ||
+    s?.p.process !== state.p.process ||
+    (s?.rev !== state.rev && (studio || flowDraft))
+  )
+    resetFlow();
   if (s?.id !== state.id) viewedStack = null;
   const initial = !s;
   s = state;
-  localStorage.project = s.id;
+  rememberSetting("project", s.id);
   dialog.close();
   draw();
   if (
@@ -162,45 +175,112 @@ const managedFiles = [
   "docs/PRD.md",
 ];
 const pages = {
-  Team: "network",
-  Rules: "shield-check",
-  Process: "workflow",
-  Documents: "files",
-  Changes: "git-pull-request",
-  Activity: "history",
+  Team: ["Team", "users"],
+  Process: ["Process", "network"],
+  Rules: ["Rules", "shield-check"],
+  Documents: ["Files", "folder"],
+  Changes: ["Review", "circle-check"],
+  Activity: ["History", "history"],
 };
-function draw() {
-  const count = Object.keys(s.pending).length;
-  $("header").innerHTML =
-    `<div class="brand"><img width="32" height="32" src="/mark.svg" alt="">Tenet</div><span class="bar"></span><button data-act="projects" class="selector"><span class="projectIcon">${icon("layers-3")}</span><strong>${esc(s.p.name)}</strong>${icon("chevrons-up-down")}</button><div class="spacer"></div>${btn("refresh", "Saved locally", "hard-drive", "flat status", "Scan project files")}${btn("ask", "Ask AI", "sparkles", "ask", "Ask AI · GPT-6.3 Astra · High")}${btn("handoff", "Handoff", "arrow-up-right", "handoff")}`;
-  $("nav").innerHTML =
+const narrow = matchMedia("(max-width: 760px)");
+const root = document.documentElement;
+root.dataset.theme = localStorage.tenetTheme === "dark" ? "dark" : "light";
+root.classList.toggle("compact", localStorage.tenetCompact === "true");
+function railButton(action, label, symbol, current = false, badge = 0) {
+  return `<button data-act="${action}" title="${label}" aria-label="${label}${badge ? ", " + badge + " pending" : ""}" ${current ? 'aria-current="page"' : ""}>${icon(symbol)}<span>${label}</span>${badge ? "<b>" + badge + "</b>" : ""}</button>`;
+}
+function draftLinks() {
+  const drafts = savedTeamDrafts().map(({ id, name }) =>
+    btn("resumeTeam:" + id, name + " · Team draft", "users", "project"),
+  );
+  if (hasProcessDraft())
+    drafts.push(btn("resumeProcess", "Process draft", "network", "project"));
+  return drafts;
+}
+function proposalLinks() {
+  const links = [];
+  const key = "tenet-chat-" + s.id;
+  const chat = unsavedChats.get(key) || readTeamState(key, {});
+  const turn = chat.history?.at(-1);
+  if (!chat.job && !turn?.savedVersion && turn?.review?.rev === s.rev)
+    links.push(
+      btn("ask", "Ask AI · " + turn.review.file, "sparkles", "project"),
+    );
+  const audits = readTeamState("tenet-rule-audit-" + s.id, {});
+  const report = audits.reports?.[audits.active || 0];
+  if (
+    report?.result?.rev === s.rev &&
+    !report.applied &&
+    report.selected?.length
+  )
+    links.push(
+      btn(
+        "audit",
+        "Rule audit · " + report.selected.length + " selected",
+        "scan-search",
+        "project",
+      ),
+    );
+  return links;
+}
+function renderRail() {
+  const compact = root.classList.contains("compact") && !narrow.matches;
+  const count =
+    Object.keys(s.pending).length +
+    draftLinks().length +
+    proposalLinks().length;
+  $("#rail").innerHTML =
+    `<div class="brand"><img width="30" height="30" src="/mark.svg" alt=""><span>Tenet</span>${btn("collapse", "", narrow.matches ? "x" : compact ? "chevrons-right" : "chevrons-left", "", compact ? "Expand navigation" : "Collapse navigation")}</div>
+    <button class="selector" data-act="projects" aria-label="Projects · ${esc(s.p.name)}" title="${esc(s.p.name)}">${icon("layers-3")}<strong>${esc(s.p.name)}</strong>${icon("chevron-down")}</button>` +
     Object.entries(pages)
       .map(
-        ([k, ic]) =>
-          `<button class="${page == k ? "active" : ""}" data-act="page:${k}">${icon(ic)}${k}${k == "Changes" && count ? "<b>" + count + "</b>" : ""}</button>`,
+        ([k, [label, symbol]]) =>
+          (k === "Changes" ? "<hr>" : "") +
+          railButton(
+            "page:" + k,
+            label,
+            symbol,
+            page === k,
+            k === "Changes" ? count : 0,
+          ),
       )
       .join("") +
-    '<div class="spacer"></div>' +
-    btn("folder", "Project folder", "folder", "flat");
+    '<div class="spacer"></div><hr>' +
+    railButton("handoff", "Handoff", "upload") +
+    railButton("help", "Help", "circle-help");
+}
+function themeButton() {
+  const dark = root.dataset.theme === "dark";
+  return btn(
+    "theme",
+    "",
+    dark ? "moon" : "sun",
+    "flat theme",
+    dark ? "Use light theme" : "Use dark theme",
+  );
+}
+function draw() {
+  renderRail();
+  const label = pages[page][0];
+  document.title = label + " · " + s.p.name + " · Tenet";
+  $("header").innerHTML =
+    btn("menu", "", "menu", "flat mobileMenu", "Open navigation") +
+    '<div class="contextBar">' +
+    (page === "Team"
+      ? stackBar()
+      : page === "Process"
+        ? ""
+        : `<strong>${label}</strong><span class="bar"></span><small>Revision ${s.rev}</small>`) +
+    "</div>" +
+    themeButton() +
+    '<span class="bar"></span>' +
+    btn("ask", "Ask AI", "sparkles", "ask", "Ask AI");
   if (page === "Process") return renderProcess();
-  main.className = page == "Team" && view == "Map" ? "canvas" : "";
-  main.innerHTML = page == "Team" ? team() : section();
+  main.className =
+    page === "Team" ? (view === "Map" ? "canvas" : "teamList") : "workspace";
+  main.innerHTML = page === "Team" ? team() : section();
   if ($("#world")) fit();
   paint();
-}
-function team() {
-  return (
-    stackBar() +
-    `<div class="tools"><div class="seg">${btn("map", "Map", "network", view == "Map" ? "chosen" : "")}${btn("list", "List", "list", view == "List" ? "chosen" : "")}</div><span>${roleCount(stackTeam())}</span><div class="spacer"></div>${btn("add", "Add agent", "plus", "primary")}</div>` +
-    (view == "Map"
-      ? `<div id="stage"><div id="world"></div></div><div class="bottom"><div class="seg">${btn("minus", "", "minus", "", "Zoom out")}<button data-act="reset" id="pct"></button>${btn("plus", "", "plus", "", "Zoom in")}<span class="bar"></span>${btn("fit", "", "maximize", "", "Fit team") + btn("arrange", "", "network", "", "Auto-arrange team")}</div>${btn("help", "", "circle-help", "help", "Map controls")}</div>`
-      : `<div class="sheet">${stackTeam()
-          .map(
-            (a) =>
-              `<button class="row" data-act="agent:${a.id}">${avatar(a)}<strong>${esc(a.name)}${a.multi ? " · " + slotLabel(a) : ""}</strong><span>${esc(stackTeam().find((t) => t.id == a.parent)?.name || "Project owner")}</span><span>${esc(a.harness)} · ${esc(modelName(a))}</span>${icon("chevron-right")}</button>`,
-          )
-          .join("")}</div>`)
-  );
 }
 function provider(a) {
   if (a.harness.includes("Claude"))
@@ -216,120 +296,145 @@ function provider(a) {
     return '<svg width="16" height="16" viewBox="0 0 16 16"><path fill="#80b8ff" d="M8 0Q8 8 16 8Q8 8 8 16Q8 8 0 8Q8 8 8 0"/></svg>';
   return icon("terminal-square");
 }
-function block(title, body, actions = "") {
-  return (
-    '<div class="sheet"><div class="heading"><h1>' +
-    title +
-    '</h1><div class="spacer"></div>' +
-    actions +
-    "</div>" +
-    body +
-    "</div>"
-  );
+function block(title, subtitle, body, actions = "") {
+  return `<div class="sheet"><div class="heading"><div><h1>${title}</h1><p>${subtitle}</p></div><div class="spacer"></div>${actions}</div>${body}</div>`;
 }
-const diff = (t) =>
-  "<pre>" +
+const diff = (t, before = "Approved", after = "Proposed") =>
+  '<pre class="diff">' +
   t
     .split("\n")
-    .map(
-      (l) =>
-        '<span class="' +
-        (l.startsWith("+") ? "green" : l.startsWith("-") ? "red" : "") +
-        '">' +
-        esc(l) +
-        "</span>",
-    )
+    .map((line, index) => {
+      if (index === 0 && line === "--- Approved") line = "--- " + before;
+      if (index === 1 && line === "+++ Current") line = "+++ " + after;
+      const kind = line.startsWith("+")
+        ? "green"
+        : line.startsWith("-")
+          ? "red"
+          : line.startsWith("@@")
+            ? "hunk"
+            : "";
+      return `<span class="${kind}">${esc(line)}</span>`;
+    })
     .join("\n") +
   "</pre>";
+function fileDiff(changes, before, after) {
+  return Object.entries(changes)
+    .map(
+      ([file, text]) =>
+        "<h3>" + esc(file) + "</h3>" + diff(text, before, after),
+    )
+    .join("");
+}
 function section() {
   const files = Object.keys(s.pending);
-  const notice = files.length
+  const warning = files.length
     ? btn(
         "page:Changes",
         files.length +
           " external file change" +
-          (files.length == 1 ? "" : "s") +
+          (files.length === 1 ? "" : "s") +
           " to review",
         "git-pull-request",
         "notice",
       )
     : "";
-  if (page == "Rules")
+  if (page === "Rules")
     return block(
-      "Rules",
-      notice +
-        s.p.rules
+      "Project rules",
+      "Open a rule to edit its scope, wording or reason.",
+      warning +
+        (s.p.rules
           .map(
             (r, i) =>
-              `<button class="entry" data-act="rule:${i}"><small>${esc(r.scope)}</small><h3>${esc(r.text)}</h3><span>${esc(r.why)}</span></button>`,
+              `<button class="ruleLine" data-act="rule:${i}"><small>${esc(r.scope)}</small><span><strong>${esc(r.text)}</strong><span>${esc(r.why)}</span></span>${icon("pencil")}</button>`,
           )
-          .join(""),
+          .join("") ||
+          "<p>No rules yet. Add a rule or run an audit to get started.</p>"),
       btn("audit", "Audit rules", "scan-search") +
         btn("rule:new", "Add rule", "plus", "primary"),
     );
-  if (page == "Documents")
+  if (page === "Documents") {
+    const groups = [true, false]
+      .map((managed) => {
+        const rows = Object.keys(s.docs)
+          .map((f, i) => {
+            if (managedFiles.includes(f) !== managed) return "";
+            return `<button class="fileLine" data-act="doc:${i}">${icon("file-text")}<strong>${esc(f)}</strong><small class="${f in s.pending ? "warn" : ""}">${f in s.pending ? "On disk · Unreviewed" : "Approved"}</small>${icon("chevron-right")}</button>`;
+          })
+          .join("");
+        return rows
+          ? "<h2>" + (managed ? "Managed files" : "References") + "</h2>" + rows
+          : "";
+      })
+      .join("");
     return block(
-      "Documents",
-      notice +
+      "Project files",
+      "Read approved Markdown or open its source editor.",
+      warning +
+        groups +
         (s.archive
           ? "<details><summary>Archived originals · " +
             Object.keys(s.archive).length +
-            "</summary><p>Historical snapshots in .agentswarm-archive/originals are excluded from active scans and AI reviews.</p><pre>" +
+            "</summary><p>Stored in .agentswarm-archive/originals and excluded from scans and AI reviews.</p><pre>" +
             esc(Object.keys(s.archive).join("\n")) +
             "</pre></details>"
-          : "") +
-        Object.keys(s.docs)
-          .map(
-            (f, i) =>
-              `<button class="row" data-act="doc:${i}">${icon("file-text")}<strong>${esc(f)}</strong><small>${managedFiles.includes(f) ? "Managed" : "Reference"}</small>${icon("chevron-right")}</button>`,
-          )
-          .join(""),
+          : ""),
+      btn("folder", "Project folder", "folder") +
+        btn("refresh", "Scan files", "refresh-cw"),
     );
-  if (page == "Activity")
+  }
+  if (page === "Activity")
     return block(
-      "Activity",
-      "<details><summary>Document versions · " +
-        s.versions.length +
-        "</summary><p>Compare and restore managed documents. Earlier activity predating snapshots is read-only.</p>" +
-        s.versions
-          .map((v) =>
-            btn(
-              "version:" + v,
-              "Version " + v + " · " + s.history[s.rev - v].title,
-              "history",
-              "project",
-            ),
-          )
-          .join("") +
-        "</details>" +
+      "Project history",
+      "Compare a saved version with the current project before restoring it.",
+      warning +
         s.history
-          .map(
-            (h) =>
-              `<details><summary>${esc(h.title)}<small> · ${new Date(h.time).toLocaleString()}</small></summary>${
-                Array.isArray(h.changes)
-                  ? esc(h.changes.join(", "))
-                  : Object.entries(h.changes)
-                      .map(([f, d]) => esc(f) + diff(d))
-                      .join("")
-              }</details>`,
-          )
+          .map((h, i) => {
+            const rev = s.rev - i,
+              available = s.versions.includes(rev);
+            const names = Array.isArray(h.changes)
+              ? h.changes
+              : Object.keys(h.changes);
+            return `<details class="record"><summary><span>v${rev}</span><strong>${esc(h.title)}</strong><time>${esc(new Date(h.time).toLocaleString())}</time></summary>
+          <p>${names.length ? esc(names.join(" · ")) : "Project settings only"}</p>
+          ${available ? btn("version:" + rev, "Compare version " + rev, "history") : "<small>Predates document snapshots</small>"}
+          ${Array.isArray(h.changes) ? "" : fileDiff(h.changes, "Before", "After")}</details>`;
+          })
           .join(""),
     );
+  const drafts = draftLinks(),
+    proposals = proposalLinks();
   return block(
-    "Changes",
-    files
-      .map((f, i) => {
-        const canAccept = !["AGENTS.md", "docs/TEAM.md", "HANDOFF.md"].includes(
-          f,
-        );
-        return `<article><h3>${esc(f)}</h3><p>${s.sample && f === "docs/RULES.md" && s.pending[f] === s.history.at(-2)?.changes?.[f] ? "Sample edit · Practice reviewing this rule" : "External edit · Author unknown"}</p>${/^[+][^+].*\b(always|never|must|every)\b/im.test(s.pending[f]) ? '<p class="warn">Possible scope expansion. Check whether this applies to every task.</p>' : ""}${diff(s.pending[f])}<div class="actions">${btn("ask:" + i, "Ask AI", "sparkles")}${f in s.docs ? btn("restore:" + i, "Restore file") : ""}${f === "docs/RULES.md" ? btn("revise", "Edit before accepting") : ""}${canAccept ? btn("accept:" + i, "Accept change", "check", "primary") : ""}</div></article>`;
-      })
-      .join("") || "<article>No outside changes detected.</article>",
+    "Review changes",
+    "External edits are already on disk. Drafts stay in this browser until you save.",
+    (proposals.length ? "<h2>AI proposals</h2>" + proposals.join("") : "") +
+      (drafts.length ? "<h2>Browser drafts</h2>" + drafts.join("") : "") +
+      "<h2>On disk · " +
+      files.length +
+      "</h2>" +
+      (files
+        .map((f, i) => {
+          const generated = [
+            "AGENTS.md",
+            "docs/TEAM.md",
+            "HANDOFF.md",
+          ].includes(f);
+          const sample =
+            s.sample &&
+            f === "docs/RULES.md" &&
+            s.pending[f] === s.history.at(-2)?.changes?.[f];
+          return `<article class="change"><h3>${esc(f)}</h3><small>${sample ? "Sample edit · Practice reviewing this rule" : "External edit · Author unknown"}</small>
+        ${/^[+][^+].*\b(always|never|must|every)\b/im.test(s.pending[f]) ? '<p class="warn">Possible scope expansion. Should this apply to every task?</p>' : ""}
+        ${diff(s.pending[f], "Approved", "On disk")}
+        ${generated ? "<p>Tenet generates this file. Copy any edits you need before restoring it, then update the team.</p>" : "<p>Approval covers the entire file.</p>"}
+        <div class="actions">${btn("ask:" + i, "Ask AI", "sparkles")}${f in s.docs ? btn("restore:" + i, "Restore file") : ""}${f === "docs/RULES.md" ? btn("revise", "Edit before accepting") : ""}${generated ? "" : btn("accept:" + i, "Approve file", "check", "primary")}</div></article>`;
+        })
+        .join("") || '<p class="empty">No outside changes detected.</p>'),
     btn("refresh", "Scan now", "refresh-cw"),
   );
 }
 function modal(title, body, ok, submit, extra = "") {
-  dialog.innerHTML = `<form><div class="heading"><h2>${esc(title)}</h2><div class="spacer"></div>${btn("close", "", "x", "flat", "Close")}</div>${body}<div id="error"></div>${ok ? '<div class="actions">' + extra + '<div class="spacer"></div>' + btn("close", "Cancel") + '<button class="primary">' + ok + "</button></div>" : ""}</form>`;
+  dialog.innerHTML = `<form><div class="heading"><h2 id="dialogTitle">${esc(title)}</h2><div class="spacer"></div>${btn("close", "", "x", "flat", "Close")}</div>${body}<div id="error" role="alert"></div>${ok ? '<div class="actions">' + extra + '<div class="spacer"></div>' + btn("close", "Cancel") + '<button class="primary">' + ok + "</button></div>" : ""}</form>`;
   dialog.querySelector("form").onsubmit = async (e) => {
     e.preventDefault();
     const form = e.target,
@@ -345,16 +450,35 @@ function modal(title, body, ok, submit, extra = "") {
     }
   };
   dialog.showModal();
+  dialog.scrollTop = 0;
   paint();
 }
 const field = (name, label, val = "", type = "input", attrs = "") =>
   `<label>${esc(label)}${type == "area" ? `<textarea required name="${name}" ${attrs}>${esc(val)}</textarea>` : `<input required maxlength="240" name="${name}" value="${esc(val)}" ${attrs}>`}</label>`;
 const select = (key, label, options, current) =>
   `<label>${label}<select name="${key}">${options.map(([id, name]) => `<option value="${esc(id)}" ${id == current ? "selected" : ""}>${esc(name)}</option>`).join("")}</select></label>`;
-const save = async (p) => {
-  apply(await api("save", { p }));
-  toast("Saved to project files");
-};
+async function reviewProject(p) {
+  const form = dialog.querySelector("form");
+  const { changes } = await api("savePreview", { p });
+  if (!form.isConnected || !dialog.open) return;
+  if (!Object.keys(changes).length)
+    throw Error("There are no changes to save.");
+  modal(
+    "Review file changes",
+    "<p>These edits will update the approved project files.</p>" +
+      fileDiff(changes),
+    "Save changes",
+    async () => {
+      apply(await api("save", { p, preview: changes }));
+      toast("Project files saved · Revision " + s.rev);
+    },
+    btn("returnForm", "Back", "arrow-left"),
+  );
+  dialog.querySelector('[data-act="returnForm"]').onclick = () => {
+    dialog.replaceChildren(form);
+    form.querySelector("input,textarea,button.primary")?.focus();
+  };
+}
 function rule(id) {
   const p = structuredClone(s.p),
     r = p.rules[id];
@@ -372,49 +496,100 @@ function rule(id) {
       "</datalist>" +
       field("text", "Rule", r?.text) +
       field("why", "Reason or source", r?.why),
-    r ? "Save changes" : "Add rule",
+    "Review changes",
     (data) => {
-      if (r) p.rules[id] = data;
-      else p.rules.push(data);
-      return save(p);
+      p.rules[r ? id : s.p.rules.length] = data;
+      return reviewProject(p);
     },
     r ? btn("delete:" + id, "Delete", "", "danger") : "",
   );
 }
 function create() {
+  const key = "tenet-new-project";
+  const saved = readTeamState(key, {});
+  const plan = (value) =>
+    value ? field("draft", "Proposed plan · Editable", value, "area") : "";
   modal(
     "New project",
-    field("name", "Project name") +
-      field("goal", "What are you building?", "", "area") +
-      field("audience", "Who is it for?") +
-      select(
-        "size",
-        "How do you want to work?",
-        [
-          ["Solo", "Solo · one orchestrator"],
-          ["Lean", "Lean · orchestrator, builder and reviewer"],
-          ["Studio", "Studio · three leads and three workers"],
-        ],
-        "Lean",
-      ) +
-      "<p>Creates a new folder in your Tenet workspace with starter rules and editable docs. You can include a Codex draft in the brief.</p>" +
+    field("name", "Project name", saved.name) +
+      field("goal", "What are you building?", saved.goal, "area") +
+      field("audience", "Who is it for?", saved.audience) +
+      '<fieldset class="starter"><legend>Starting team</legend>' +
+      [
+        ["Solo", "One orchestrator", [0]],
+        ["Lean", "Builder and reviewer", [0, 2, 3]],
+        ["Studio", "Leads and specialists", [0, 1, 2, 3, 4, 5, 6]],
+      ]
+        .map(
+          ([size, label, portraits]) =>
+            `<label><input type="radio" name="size" value="${size}" ${(saved.size || "Lean") === size ? "checked" : ""}>
+          <strong>${size}</strong><span class="portraits">${portraits.map((color) => avatar({ color })).join("")}</span><small>${label}</small></label>`,
+        )
+        .join("") +
+      "</fieldset><p>Creates a new folder with starter rules and editable files.</p>" +
       btn("draft", "Draft with Codex", "sparkles") +
-      "<p>Optional. Sends this form to your Codex account.</p>" +
-      '<div id="draft"></div>',
+      "<p>Optional. Sends the form to Codex. The proposed plan goes in the brief.</p>" +
+      '<div id="draft">' +
+      plan(saved.draft) +
+      '</div><small id="newStatus" role="status"></small>',
     "Create project",
     async (data) => {
       if (data.draft)
         data.goal += "\n\n## Proposed plan for review\n" + data.draft;
+      const created = await api("create", data);
+      localStorage.removeItem(key);
       page = "Team";
       view = innerWidth < 640 ? "List" : "Map";
-      apply(await api("create", data));
+      apply(created);
       toast("Project created");
     },
+    btn("clearNew", "Clear form", "", "flat"),
   );
+  const form = dialog.querySelector("form");
+  form.oninput = () => {
+    try {
+      localStorage.setItem(
+        key,
+        JSON.stringify(Object.fromEntries(new FormData(form))),
+      );
+      $("#newStatus").textContent = "Draft saved in this browser";
+    } catch {
+      $("#newStatus").textContent = "Storage full · Keep this window open";
+    }
+  };
+  form.querySelector("[data-act=clearNew]").onclick = () => {
+    localStorage.removeItem(key);
+    create();
+  };
 }
 async function act(action) {
   const [key, id] = action.split(":"),
     p = structuredClone(s.p);
+  if (key === "theme") {
+    root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+    rememberSetting("tenetTheme", root.dataset.theme);
+    $("header .theme").outerHTML = themeButton();
+    paint();
+    $("header .theme").focus();
+    return;
+  }
+  if (key === "collapse" || key === "menu") {
+    if (narrow.matches) return mobileNavigation(key === "menu");
+    rememberSetting("tenetCompact", root.classList.toggle("compact"));
+    renderRail();
+    paint();
+    $('#rail [data-act="collapse"]').focus();
+    positionEditor();
+    return;
+  }
+  if (key === "resumeTeam" || key === "resumeProcess") {
+    page = key === "resumeTeam" ? "Team" : "Process";
+    if (page === "Team") viewedStack = id;
+    draw();
+    if (page === "Process") resumeCreator();
+    return;
+  }
+  if (key.startsWith("team")) return teamAction(key, id);
   if (key.startsWith("stack")) return stackAction(key, id);
   if (key === "discardImport")
     return modal(
@@ -434,9 +609,12 @@ async function act(action) {
     return dialog.close();
   }
   if (key == "page") {
+    $("#toast").className = "";
     resetFlow();
     page = id;
     draw();
+    main.scrollTop = 0;
+    main.focus({ preventScroll: true });
     return;
   }
   if (key == "projects")
@@ -452,10 +630,11 @@ async function act(action) {
           ),
         )
         .join("") +
+        btn("folder", "Current project folder", "folder", "project") +
         btn("new", "New project", "plus", "primary project") +
         btn(
           "import",
-          localStorage.getItem(draftKey)
+          importInMemory || localStorage.getItem(draftKey)
             ? "Import existing project · Resume"
             : "Import existing project",
           "folder-input",
@@ -470,22 +649,27 @@ async function act(action) {
   }
   if (key == "new") return create();
   if (key == "draft") {
-    const form = $("form"),
+    const form = $("dialog form"),
       out = $("#draft"),
       data = Object.fromEntries(new FormData(form));
     if (!form.reportValidity()) return;
-    out.textContent = "Consulting Codex…";
+    const progress = form.querySelector("#newStatus");
+    progress.textContent = "Consulting Codex…";
     $("[data-act=draft]").disabled = true;
     form.querySelector(".primary").disabled = true;
     try {
+      const response = await api("draft", { brief: JSON.stringify(data) });
+      if (!form.isConnected || !dialog.open) return;
       out.innerHTML = field(
         "draft",
-        "Editable proposal",
-        (await api("draft", { brief: JSON.stringify(data) })).answer,
+        "Proposed plan · Editable",
+        response.answer,
         "area",
       );
+      form.oninput();
+      out.querySelector("textarea").focus();
     } catch (e) {
-      out.textContent = e.message;
+      progress.textContent = e.message;
     } finally {
       form.querySelector("[data-act=draft]").disabled = false;
       form.querySelector(".primary").disabled = false;
@@ -499,10 +683,13 @@ async function act(action) {
     return modal(
       folder ? "Project folder" : "Orchestrator handoff",
       (folder
-        ? ""
+        ? "<p>Local working folder for " + esc(s.p.name) + "</p>"
         : Object.keys(s.pending).length
           ? '<p class="warn">Review external changes before starting work.</p>'
           : "") +
+        (folder
+          ? ""
+          : "<p>Copy the approved instructions into a new session. Browser drafts are excluded.</p>") +
         '<pre id="copytext">' +
         esc(
           folder
@@ -517,8 +704,17 @@ async function act(action) {
     );
   }
   if (key == "copy") {
-    await navigator.clipboard.writeText($("#copytext").textContent);
-    return toast("Copied");
+    const content = $("#copytext");
+    try {
+      await navigator.clipboard.writeText(content.textContent);
+      content.parentElement.querySelector('[data-act="copy"]').textContent =
+        "Copied";
+    } catch {
+      window.getSelection().selectAllChildren(content);
+      $("#error").textContent =
+        "Clipboard unavailable. Copy the selected text manually.";
+    }
+    return;
   }
   if (key == "refresh") {
     apply(await api("load"));
@@ -536,19 +732,7 @@ async function act(action) {
     storeLayout();
     return fit();
   }
-  if (key === "dismiss") {
-    if (JSON.stringify(editing.team) !== JSON.stringify(stackTeam()))
-      return modal(
-        "Discard team edits?",
-        "Your layout will be kept.",
-        "Discard edits",
-        () => {
-          dialog.close();
-          closeEditor();
-        },
-      );
-    return closeEditor();
-  }
+  if (key === "dismiss") return teamAction("teamDiscard");
   if (key === "dropNode") {
     const a = editing.team.find((t) => t.id === selected);
     if (!a?.parent) return;
@@ -571,8 +755,8 @@ async function act(action) {
     return modal(
       "Delete rule?",
       "This removes the rule from the approved file.",
-      "Confirm",
-      () => save(p),
+      "Review removal",
+      () => reviewProject(p),
     );
   }
   if (key == "audit") {
@@ -623,7 +807,15 @@ async function act(action) {
       }[f];
     return modal(
       f,
-      "<article>" +
+      (f in s.pending
+        ? btn(
+            "page:Changes",
+            "Review external edits",
+            "git-pull-request",
+            "notice",
+          )
+        : "") +
+        "<article>" +
         markdown(s.docs[f]) +
         "</article>" +
         btn("askDoc:" + id, "Ask AI", "sparkles", "ask") +
@@ -634,13 +826,13 @@ async function act(action) {
     return modal(
       "Edit " + (id == "prd" ? "brief" : "process"),
       field("body", "Markdown", p[id], "area", 'class="tall"'),
-      "Save changes",
-      (data) => save({ ...p, [id]: data.body }),
+      "Review changes",
+      (data) => reviewProject({ ...p, [id]: data.body }),
     );
-  if (key == "revise") {
+  if (key === "revise") {
     const file = "docs/RULES.md";
     return modal(
-      "Review rules",
+      "Edit external rules",
       field(
         "revision",
         "Edit scope, wording and reason",
@@ -648,69 +840,132 @@ async function act(action) {
         "area",
         'class="tall"',
       ),
-      "Save and accept",
-      async (data) =>
-        apply(await api("resolve", { file, accept: true, ...data })),
+      "Review entire file",
+      ({ revision }) => {
+        const form = dialog.querySelector("form");
+        modal(
+          "Approve all rules?",
+          "<h3>Approved</h3><pre>" +
+            esc(s.docs[file]) +
+            "</pre><h3>On disk</h3><pre>" +
+            esc(s.observed[file]) +
+            "</pre><h3>Proposed file</h3><pre>" +
+            esc(revision) +
+            "</pre>",
+          "Write and approve file",
+          async () =>
+            apply(await api("resolve", { file, accept: true, revision })),
+          btn("backRules", "Back", "arrow-left"),
+        );
+        dialog.querySelector('[data-act="backRules"]').onclick = () =>
+          dialog.replaceChildren(form);
+      },
     );
   }
-  if (key == "restore" || key == "accept") {
-    const file = Object.keys(s.pending)[id];
+  if (key === "restore" || key === "accept") {
+    const file = Object.keys(s.pending)[id],
+      restore = key === "restore";
     return modal(
-      key == "restore" ? "Restore approved file?" : "Accept current file?",
-      esc(file) + diff(s.pending[file]),
-      "Confirm",
-      async () =>
-        apply(await api("resolve", { file, accept: key == "accept" })),
+      restore ? "Restore approved file?" : "Approve entire file?",
+      "<strong>" +
+        esc(file) +
+        "</strong><p>" +
+        (restore
+          ? "The approved version will replace the current file on disk."
+          : "All external edits below will become the approved version.") +
+        "</p>" +
+        diff(s.pending[file], "Approved", "On disk"),
+      restore ? "Restore file" : "Approve entire file",
+      async () => apply(await api("resolve", { file, accept: !restore })),
     );
   }
-  if (key == "help")
+  if (key === "help")
     return modal(
-      "Team map",
-      "Drag cards to move them or drag empty space to pan. Scroll to zoom. Click + to add a worker. Drag + to empty space to place a new worker or onto a worker to reassign it. Click cards to switch between drafts. Change Reports to for reassignment. Save team applies all edits. Auto-arrange resets positions.",
+      "Working in Tenet",
+      "<h3>Team</h3><p>Select a role to edit it. Click + to add a report or drag it to a worker to reassign them. Use Reports to for keyboard editing. Drag the canvas to pan, scroll to zoom, or use Fit. Layout stays in this browser.</p>" +
+        "<h3>Process</h3><p>Choose a step to change its owner, instructions or paths. Review the resulting Markdown before saving.</p>" +
+        "<h3>Review and History</h3><p>Review lists browser drafts and outside file edits. AI suggestions need your approval. History compares saved versions and lets you restore managed files.</p>" +
+        "<h3>Local workspace</h3><p>Open the project menu to import or create a project. Use Handoff to copy the current approved prompt.</p>" +
+        btn("folder", "Project folder", "folder") +
+        " " +
+        btn("page:Changes", "Open Review", "circle-check"),
     );
   if (key == "fit") return fit();
   if (key == "reset") return scaleTo(1);
   if (key === "plus" || key === "minus")
     scaleTo(zoom + (key === "plus" ? 0.1 : -0.1));
 }
+dialog.addEventListener("close", () => {
+  if (!s || dialog.open) return;
+  const review = $('#rail [data-act="page:Changes"]');
+  const count =
+    Object.keys(s.pending).length +
+    draftLinks().length +
+    proposalLinks().length;
+  review.outerHTML = railButton(
+    "page:Changes",
+    ...pages.Changes,
+    page === "Changes",
+    count,
+  );
+  if (page === "Changes") {
+    const focus = document.activeElement?.dataset.act;
+    main.innerHTML = section();
+    if (focus)
+      main
+        .querySelector('[data-act="' + CSS.escape(focus) + '"]')
+        ?.focus({ preventScroll: true });
+  }
+  paint();
+});
+function mobileNavigation(open) {
+  root.classList.toggle("menuOpen", open);
+  $("header").inert = main.inert = open;
+  (open ? $('#rail [data-act="collapse"]') : $(".mobileMenu"))?.focus();
+}
+narrow.addEventListener("change", () => {
+  mobileNavigation(false);
+  if (s) {
+    renderRail();
+    paint();
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && root.classList.contains("menuOpen"))
+    mobileNavigation(false);
+});
 document.addEventListener("click", async (e) => {
   const a = e.target.closest("[data-act]")?.dataset.act;
   if (!a) return;
-  if (
-    (flowDraft || studio) &&
-    ["page", "projects", "ask", "refresh", "handoff"].includes(a.split(":")[0])
-  )
-    return toast(
-      studio && !flowDraft
-        ? "Resume the creator to finish or cancel the interview."
-        : "Save or discard your process draft first.",
-    );
-  if (
-    editing &&
-    (a.startsWith("stack") ||
-      [
-        "page",
-        "refresh",
-        "switch",
-        "projects",
-        "list",
-        "map",
-        "handoff",
-        "ask",
-      ].includes(a.split(":")[0]))
-  ) {
-    if (JSON.stringify(editing.team) !== JSON.stringify(stackTeam()))
-      return toast("Save or discard your team edits first.");
-    closeEditor();
-  }
-  if (a.startsWith("page:")) dialog.close();
+  const key = a.split(":")[0];
+  if (narrow.matches && e.target.closest("#rail")) mobileNavigation(false);
   try {
+    if (["page", "switch", "refresh", "new", "import", "ask"].includes(key)) {
+      if (!checkpointProcess())
+        return toast("Save your process before leaving.");
+      if (!checkpointTeam())
+        return toast("Review team changes before leaving.");
+      if (key === "page" && editing) closeEditor();
+    }
+    if (key === "page") dialog.close();
     await act(a);
   } catch (err) {
-    toast(err.message);
+    if (dialog.open && $("#error")) $("#error").textContent = err.message;
+    else toast(err.message);
   }
 });
-window.onresize = fit;
+window.addEventListener("beforeunload", (e) => {
+  if (
+    s &&
+    (importInMemory ||
+      unsavedChats.size ||
+      !checkpointTeam() ||
+      !checkpointProcess())
+  ) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
 async function sync() {
   if (
     studio ||
@@ -742,12 +997,23 @@ async function sync() {
       localStorage.removeItem("project");
       return;
     }
-    toast(err.message);
+    if (!s) {
+      main.innerHTML = block(
+        "Couldn’t open Tenet",
+        esc(err.message),
+        '<button id="retry">Try again</button>',
+      );
+      $("#retry").onclick = sync;
+    } else toast(err.message);
   } finally {
     pendingRequest = false;
   }
 }
 bindCanvas();
+window.addEventListener("resize", () => {
+  if ($("#world")) fit();
+  else positionEditor();
+});
 api("catalog")
   .then((data) => (models = data))
   .catch(() => toast("Catalog unavailable. Manual entry is available."))

@@ -1,4 +1,6 @@
-# Existing experience and proposed recovery
+# Original experience and proposed recovery
+
+This matrix records the pre-build audit. The final column describes research recommendations. For shipped behavior, differences and verification, see the [approved design](concept.md).
 
 Source inventory at `2493265`. Rows group controls that operate on the same object. The middle column describes current behavior or exposure. The last column specifies the target and a check for future prototypes. Evidence names are relative to `web/` unless prefixed by `../`. See the [review](review.md) for visual evidence and [concept](concept.md) for the proposed shell.
 

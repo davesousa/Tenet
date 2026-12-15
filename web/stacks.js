@@ -26,10 +26,10 @@ const stackSummary = (team) => {
 };
 function stackBar() {
   const a = shownStack();
-  return `<div class="stackBar"><button class="stackSelect" data-act="stacks" title="Manage team stacks">${icon("layers-3")}<strong>${esc(a.name)}</strong>${icon("chevron-down")}</button>
+  return `<div class="stackBar"><button class="stackSelect" data-act="stacks" title="Manage team stacks"><strong>${esc(a.name)}</strong>${icon("chevron-down")}</button>
  <span class="stackStatus ${isActive() ? "live" : ""}">${isActive() ? "Active" : "Preview"}</span>
  ${isActive() ? "" : btn("stackActivate:" + a.id, "Activate", "check", "primary")}
- <div class="spacer"></div>${btn("stackPublish", "Save to library", "star", "flat")}${btn("stackLibrary", "Library", "library", "flat")}${btn("stackNew", "New stack", "plus")}</div>`;
+ </div>`;
 }
 function uniqueTitle(name, items = projectStacks()) {
   let choice = name.slice(0, 64),
@@ -39,12 +39,16 @@ function uniqueTitle(name, items = projectStacks()) {
   return choice;
 }
 function showStack(id) {
+  if (!checkpointTeam()) throw Error("Review team changes before switching.");
+  closeEditor();
   viewedStack = id;
   dialog.close();
   draw();
 }
 async function changeStack(data) {
+  if (!checkpointTeam()) throw Error("Review team changes first.");
   const result = await api("stack", data);
+  closeEditor();
   viewedStack = result.selectedStack;
   apply(result);
   toast(
@@ -58,14 +62,15 @@ async function changeStack(data) {
   );
 }
 function stackManager() {
+  const drafts = savedTeamDrafts();
   modal(
     "Team stacks",
-    "<p>Open any stack to edit it. Only the active stack appears in project files.</p>" +
+    "<p>Open any stack to edit it. Only the active stack appears in project files. Copies and library templates use the saved version.</p>" +
       projectStacks()
         .map(
           (
             row,
-          ) => `<div class="stackRow"><button type="button" data-act="stackView:${row.id}" class="stackOpen"><strong>${esc(row.name)}</strong><small>${stackSummary(row.team)}</small></button>
+          ) => `<div class="stackRow"><button type="button" data-act="stackView:${row.id}" class="stackOpen"><strong>${esc(row.name)}</strong><small>${stackSummary(row.team)}${drafts.some((d) => d.id === row.id) ? " · Draft" : ""}</small></button>
  ${row.id === activeStack().id ? '<span class="stackStatus live">Active</span>' : btn("stackActivate:" + row.id, "Activate")}
  ${btn("stackRename:" + row.id, "", "pencil", "flat", "Rename stack")}
  ${btn("stackCopy:" + row.id, "", "copy", "flat", "Duplicate stack")}
@@ -73,6 +78,7 @@ function stackManager() {
         )
         .join("") +
       '<div class="actions">' +
+      btn("stackPublish", "Save to library", "star", "flat") +
       btn("stackLibrary", "Library", "library") +
       btn("stackNew", "New stack", "plus", "primary") +
       "</div>",
@@ -206,6 +212,18 @@ async function stackAction(key, id) {
   const row = projectStacks().find((t) => t.id === id),
     item = libraryState?.items.find((t) => t.id === id);
   if (key === "stacks") return stackManager();
+  if (
+    ["stackDelete", "stackActivate"].includes(key) &&
+    savedTeamDrafts().some((d) => d.id === id)
+  )
+    return modal(
+      "Unfinished team draft",
+      "<p>Review or discard the edits to " +
+        esc(row.name) +
+        " before continuing.</p>",
+      "Open draft",
+      () => showStack(id),
+    );
   if (key === "stackNew") return newStack();
   if (key === "stackView") return showStack(id);
   if (key === "stackPreset") return nameStack(id, shownStack());

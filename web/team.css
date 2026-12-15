@@ -1,0 +1,670 @@
+/* Team canvas, popovers and scoped stack controls */
+header .stackBar {
+  padding: 0;
+  border: 0;
+  background: none;
+  min-width: 0;
+  max-width: 100%;
+  gap: 18px;
+  flex-wrap: nowrap;
+}
+header .stackBar .stackSelect {
+  min-width: 0;
+  max-width: min(38vw, 340px);
+  gap: 28px;
+  padding: 0 12px;
+  font-size: 16px;
+  min-height: 38px;
+}
+header .stackBar .stackSelect > svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+}
+header .stackBar .stackStatus {
+  border-radius: 0;
+  border: none;
+  border-left: 1px solid var(--line);
+  background: none;
+  padding: 3px 0 3px 18px;
+  color: var(--text);
+  font-size: 15px;
+  gap: 10px;
+}
+header .stackBar .stackStatus::before {
+  width: 11px;
+  height: 11px;
+  background: #e79111;
+}
+header .stackBar .stackStatus.live::before {
+  background: #17cc4f;
+}
+main.canvas {
+  --panel: inherit;
+  background: var(--bg);
+  padding: 0;
+  overflow: hidden;
+}
+main.teamList {
+  padding: 0;
+  overflow: hidden;
+}
+.teamSpace {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  --dot: color-mix(in srgb, var(--accent) 23%, transparent);
+  --card-edge: color-mix(in srgb, var(--text) 85%, var(--bg));
+  --lift: 0 3px 8px #07153312, 0 1px 2px #0715330d;
+  background:
+    radial-gradient(circle, var(--dot) 0.85px, transparent 1px) 6px 5px/20px
+      20px,
+    var(--bg);
+  isolation: isolate;
+  container-type: inline-size;
+  overflow: hidden;
+}
+html[data-theme="dark"] .teamSpace {
+  --focus-ring: #3679ff;
+  --dot: #425163;
+  --lift: 0 4px 15px #0004;
+}
+.teamSpace #stage {
+  position: absolute;
+  inset: 0;
+  cursor: default;
+  touch-action: none;
+}
+.teamSpace #world {
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+.teamSpace .unit,
+.teamSpace .node {
+  position: absolute;
+  pointer-events: auto;
+  width: 216px;
+  height: 160px;
+}
+.teamSpace .node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel);
+  color: var(--text);
+  border: 1.4px solid var(--card-edge);
+  box-shadow: 0 2px 6px #030a2009;
+  border-radius: 17px;
+  gap: 5px;
+  padding: 12px 10px 16px;
+  cursor: pointer;
+  text-align: center;
+}
+.teamSpace .node:hover {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+.teamSpace .unit:is(.selected, .moving, .target) .node {
+  box-shadow: 0 0 0 2.5px var(--focus-ring, var(--accent));
+  border-color: var(--focus-ring, var(--accent));
+}
+.teamSpace .unit.target .node {
+  background: var(--soft);
+}
+.teamSpace .avatar,
+.teamSpace #inspector .avatar {
+  border: 0;
+  background: none;
+  border-radius: 0;
+  color: var(--color);
+  width: 34px;
+  height: 32px;
+}
+.teamSpace .node .avatar {
+  width: 76px;
+  height: 60px;
+  margin-bottom: 4px;
+}
+.teamSpace .avatar svg,
+.teamSpace #inspector .avatar svg {
+  width: 100%;
+  height: 100%;
+  shape-rendering: crispEdges;
+}
+.teamSpace .node strong,
+.teamSpace .node small {
+  max-width: 100%;
+  margin: 0;
+  line-height: 1.2;
+  color: inherit;
+  font-size: 21px;
+  font-weight: 780;
+  letter-spacing: -0.035em;
+}
+.teamSpace .node :is(small, strong) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.teamSpace .node small {
+  font-size: 18px;
+  font-weight: 480;
+}
+.teamSpace .unit .port {
+  color: var(--text);
+  background: var(--panel);
+  border: 1.5px solid var(--card-edge);
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  min-height: 0;
+  box-shadow: none;
+}
+.teamSpace .port svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.5;
+}
+.teamSpace .port:is(:hover, :focus-visible) {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.teamSpace .edges {
+  stroke: var(--card-edge);
+  stroke-width: 2;
+  pointer-events: none;
+}
+.teamSpace .edges marker path {
+  fill: var(--card-edge);
+  stroke: none;
+}
+.teamSpace .edges .lit {
+  stroke: var(--accent);
+}
+.teamSpace.panMode #stage {
+  cursor: grab;
+}
+.teamSpace.panMode .unit,
+.teamSpace.panMode .unit button {
+  pointer-events: none;
+}
+.teamSpace #stage:active,
+.teamSpace .unit.moving .node {
+  cursor: grabbing;
+}
+.teamDock {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: absolute;
+  z-index: 3;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--raised);
+  box-shadow: var(--lift);
+}
+.teamDock button:not(.primary) {
+  min-height: 36px;
+  min-width: 36px;
+  border: 0;
+  background: none;
+  padding: 0 6px;
+  color: var(--text);
+}
+.teamDock button:not(.primary):hover,
+.teamDock button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.teamDock .lucide {
+  width: 21px;
+  height: 21px;
+}
+.mapKit {
+  top: 30px;
+  left: 28px;
+  flex-direction: column;
+  padding: 8px;
+}
+.mapKit button:not(.primary) {
+  width: 44px;
+  min-height: 44px;
+}
+.mapKit .lucide {
+  width: 25px;
+  height: 25px;
+}
+.mapZoom {
+  bottom: 24px;
+  left: 20px;
+  gap: 0;
+  padding: 4px;
+}
+.mapZoom #pct {
+  font-size: 14px;
+  min-width: 56px;
+}
+.mapZoom button:first-child,
+.mapZoom button:last-child {
+  position: relative;
+}
+.mapZoom button:first-child::after,
+.mapZoom button:last-child::before {
+  content: "";
+  position: absolute;
+  width: 1px;
+  height: 22px;
+  background: var(--line);
+}
+.mapZoom button:first-child::after {
+  right: 0;
+}
+.mapZoom button:last-child::before {
+  left: 0;
+}
+#teamEdits,
+.teamConflict {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 20px;
+  gap: 10px;
+  padding: 8px 14px;
+  white-space: nowrap;
+  font-weight: 530;
+  font-size: 15px;
+}
+#teamEdits:empty {
+  display: none;
+}
+#teamEdits span {
+  padding-right: 18px;
+  margin-right: 6px;
+  border-right: 1px solid var(--line);
+  line-height: 32px;
+}
+#teamEdits .primary {
+  min-height: 40px;
+  font-size: 15px;
+  padding-inline: 18px;
+}
+.teamConflict {
+  white-space: normal;
+}
+.teamSpace #inspector {
+  position: absolute;
+  inset: auto 16px 85px auto;
+  z-index: 4;
+  width: min(374px, 100% - 24px);
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  overflow: visible;
+  padding: 0;
+  background: var(--raised);
+  color: var(--text);
+  box-shadow:
+    var(--lift),
+    0 6px 22px #0001;
+  line-height: 1.35;
+}
+.teamSpace #inspector[data-side]::before {
+  content: "";
+  position: absolute;
+  top: var(--tip);
+  width: 24px;
+  height: 24px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-bottom: 0;
+}
+.teamSpace #inspector[data-side="right"]::before {
+  left: 0;
+  transform: translate(-51%, -50%) rotate(-45deg);
+}
+.teamSpace #inspector[data-side="left"]::before {
+  right: 0;
+  transform: translate(51%, -50%) rotate(135deg);
+}
+#editor {
+  max-height: calc(100dvh - 178px);
+  padding: 12px 21px 15px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#editor [hidden] {
+  display: none;
+}
+.roleHeading,
+.rolePrompt,
+.roleTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.roleHeading {
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 10px;
+}
+.teamSpace #editor .roleHeading input {
+  font-size: 19px;
+  min-width: 0;
+  border: 1px solid transparent;
+  background: none;
+  font-weight: 740;
+  padding: 3px 6px;
+  flex: 1;
+}
+.teamSpace #editor .roleHeading input:hover {
+  border-color: var(--line);
+}
+.teamSpace #editor .roleJump {
+  position: relative;
+  display: block;
+  flex: none;
+  margin: 0;
+  border-radius: 6px;
+}
+.teamSpace #editor .roleJump:hover {
+  background: var(--soft);
+}
+.teamSpace #editor .roleJump:focus-within {
+  outline: 2px solid var(--accent);
+}
+.roleJump select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.teamSpace #editor .roleHeading input:focus:not(:focus-visible) {
+  outline: 0;
+}
+.teamSpace #editor .roleHeading input:focus-visible {
+  outline-offset: 0;
+}
+#editor button.flat {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0 5px;
+  color: var(--text);
+}
+#editor button.flat:hover {
+  background: var(--soft);
+}
+#editor .lucide {
+  width: 18px;
+  height: 18px;
+}
+.teamSpace #editor label {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 550;
+  margin: 0 0 8px;
+}
+.teamSpace #editor :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 470;
+  line-height: 1.3;
+  min-height: 32px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  color: var(--text);
+}
+.teamSpace #editor select {
+  padding-right: 26px;
+}
+.teamSpace #editor .rolePrompt label {
+  margin: 0;
+  display: block;
+  flex: 1;
+}
+.rolePrompt {
+  margin-top: -4px;
+}
+.teamSpace #editor textarea {
+  display: block;
+  resize: vertical;
+  min-height: 58px;
+  font-size: 16px;
+  line-height: 1.4;
+  max-height: 48dvh;
+}
+.teamSpace #inspector.expanded {
+  width: min(660px, 100% - 24px);
+  top: 50%;
+  left: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+.teamSpace #inspector.expanded textarea {
+  height: 36dvh;
+}
+.roleTools {
+  border-top: 1px solid var(--line);
+  padding: 6px 0;
+  margin-top: 10px;
+  justify-content: flex-end;
+}
+#editor .roleTools button:first-child {
+  margin-right: auto;
+  font-size: 15px;
+  padding-left: 0;
+}
+#editor .ask {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 36px;
+  font-size: 15px;
+  color: var(--text);
+}
+#editor #suggestion:empty {
+  display: none;
+}
+#editor #suggestion article {
+  max-height: 32vh;
+  overflow: auto;
+  padding: 10px;
+}
+#editor #suggestion button {
+  margin-right: 6px;
+}
+.teamDiff div {
+  padding: 6px 0;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.teamDiff :is(ins, del) {
+  display: block;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.teamDiff del {
+  color: var(--muted);
+}
+.teamDiff ins {
+  color: var(--accent);
+}
+.teamSpace.listSpace {
+  background: var(--bg);
+  padding: 0 clamp(12px, 5vw, 70px);
+  display: flex;
+  flex-direction: column;
+}
+.teamListHead,
+.teamRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.teamListHead {
+  padding: 22px 0;
+}
+.teamListHead h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.teamListHead span,
+.teamRow span:not(.avatar) {
+  color: var(--muted);
+}
+#teamRows {
+  overflow: auto;
+  min-height: 0;
+  padding: 3px 3px 90px;
+}
+.teamRow {
+  width: 100%;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 16px 10px;
+  text-align: left;
+  font-size: 15px;
+  white-space: normal;
+}
+.teamRow:hover,
+.teamRow[aria-pressed="true"] {
+  background: var(--soft);
+}
+.teamRow strong,
+.teamRow span:not(.avatar) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container (max-width:900px) {
+  #teamEdits,
+  .teamConflict {
+    left: auto;
+    right: 12px;
+    transform: none;
+  }
+}
+@container (max-width:739px) {
+  .mapKit {
+    flex-direction: row;
+    top: 10px;
+    left: 12px;
+    padding: 4px;
+  }
+  .mapKit button:not(.primary) {
+    min-height: 36px;
+    width: 36px;
+  }
+  .mapZoom {
+    bottom: 12px;
+    left: 12px;
+  }
+  .teamSpace #inspector {
+    left: 50%;
+    right: auto;
+    bottom: 76px;
+    transform: translateX(-50%);
+    width: min(440px, 100% - 16px);
+  }
+  #editor {
+    padding: 10px 14px;
+    max-height: calc(100dvh - 158px);
+  }
+  #teamEdits,
+  .teamConflict {
+    bottom: 10px;
+    padding: 6px 8px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  #teamEdits span {
+    padding-right: 7px;
+    margin-right: 1px;
+  }
+  #teamEdits .primary {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  .teamRow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 3px 10px;
+  }
+  .teamRow .avatar {
+    grid-row: 1/4;
+  }
+  .teamRow span:not(.avatar) {
+    grid-column: 2;
+    font-size: 13px;
+  }
+  .teamRow > svg {
+    grid-column: 3;
+    grid-row: 1/4;
+  }
+  .teamListHead {
+    gap: 6px;
+  }
+  .teamListHead span {
+    display: none;
+  }
+}
+@container (max-width:560px) {
+  .mapZoom:has(~ #teamEdits:not(:empty)),
+  .mapZoom:has(~ .teamConflict) {
+    bottom: 78px;
+  }
+  .teamSpace:has(#inspector) .mapZoom {
+    visibility: hidden;
+  }
+  #teamEdits,
+  .teamConflict {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 10px);
+  }
+  #teamEdits strong {
+    position: absolute;
+    bottom: 100%;
+    white-space: normal;
+    background: var(--raised);
+  }
+}
+@media (max-width: 790px) {
+  header .stackBar,
+  header .stackBar .stackSelect {
+    gap: 6px;
+  }
+  header .stackBar .stackSelect {
+    font-size: 14px;
+    min-height: 34px;
+    padding: 0 7px;
+  }
+  header .stackBar .stackStatus {
+    font-size: 12px;
+    padding-left: 6px;
+    gap: 5px;
+  }
+  header .stackBar .stackStatus::before {
+    width: 8px;
+    height: 8px;
+  }
+}
+@media (max-width: 560px) {
+  header .stackBar .primary {
+    display: none;
+  }
+  header .stackBar .stackStatus.live {
+    display: none;
+  }
+}

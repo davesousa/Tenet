@@ -1,0 +1,183 @@
+// Optional end-to-end check. Run with Node, Playwright, Chromium and Python on PATH.
+// Uses a disposable browser profile, synthetic source and a private loopback server.
+const { chromium } = require("playwright");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createInterface } = require("node:readline");
+
+async function run() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tenet-smoke-"));
+  const home = path.join(tmp, "workspace");
+  const source = path.join(tmp, "Storefront");
+  fs.mkdirSync(source);
+  const original = path.join(source, "README.md");
+  fs.writeFileSync(original, "# Storefront\n");
+  const server = spawn(
+    process.env.PYTHON || "python",
+    [
+      "-u",
+      "-c",
+      `
+import server
+server.CODEX = None
+http = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+server.PORT = http.server_port
+print(server.PORT)
+http.serve_forever()
+`,
+    ],
+    {
+      cwd: path.resolve(__dirname, ".."),
+      env: { ...process.env, TENET_HOME: home, TENET_PORT: "0" },
+      stdio: ["ignore", "pipe", "inherit"],
+      windowsHide: true,
+    },
+  );
+  let browser;
+  try {
+    const lines = createInterface({ input: server.stdout });
+    const [port] = await Promise.race([
+      once(lines, "line"),
+      once(server, "exit").then(() => {
+        throw Error("Test server stopped");
+      }),
+    ]);
+    assert.match(port, /^\d+$/);
+    browser = await chromium.launch({
+      channel: process.env.TENET_BROWSER || undefined,
+    });
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+    });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.setDefaultTimeout(6000);
+    const action = (name) =>
+      page
+        .locator('[data-act="' + name + '"]')
+        .first()
+        .click();
+    const submit = () =>
+      page.locator("dialog[open] form > .actions > button.primary").click();
+    const closed = () => page.locator("dialog").waitFor({ state: "hidden" });
+    const title = (text) =>
+      page.locator("#dialogTitle").filter({ hasText: text }).waitFor();
+    await page.goto("http://127.0.0.1:" + port);
+    await action("theme");
+    await action("collapse");
+    await page.reload();
+    await page.waitForSelector("html.compact[data-theme=dark] .node");
+    await action("collapse");
+    await action("agent:1");
+    await action("teamExpand");
+    await page.fill("#roleNotes", "Review checkout before launch.");
+    await page.keyboard.press("Escape");
+    await action("page:Changes");
+    await action("resumeTeam:main");
+    await page.reload();
+    await action("teamReview");
+    await title("Review team changes");
+    assert.match(
+      await page.innerText("dialog"),
+      /Review checkout before launch/,
+    );
+    await submit();
+    await closed();
+
+    await action("page:Process");
+    await page.locator(".stepCard").first().click();
+    await action("flowExpand");
+    await page.fill(".flowSide [name=detail]", "Confirm project intent.");
+    await action("page:Changes");
+    await action("resumeProcess");
+    await action("flowSave");
+    await title("Review process changes");
+    assert.match(await page.innerText("dialog"), /Confirm project intent/);
+    await submit();
+    await closed();
+
+    await action("page:Changes");
+    await action("restore:0");
+    await submit();
+    await closed();
+    await action("page:Rules");
+    const before = await page.locator(".ruleLine").count();
+    await action("rule:new");
+    await page.fill("[name=text]", "Review the checkout once");
+    await page.fill("[name=why]", "Requested by owner");
+    await submit();
+    await action("returnForm");
+    await submit();
+    await title("Review file changes");
+    await submit();
+    await closed();
+    assert.equal(await page.locator(".ruleLine").count(), before + 1);
+    await action("audit");
+    await title("Audit rules");
+    await page.keyboard.press("Escape");
+    await action("page:Documents");
+    await action("doc:0");
+    await action("askDoc:0");
+    await title("Ask AI");
+    await page.fill(".conversation textarea", "Explain these instructions");
+    await page.keyboard.press("Escape");
+    await action("ask");
+    assert.equal(
+      await page.inputValue(".conversation textarea"),
+      "Explain these instructions",
+    );
+    await page.keyboard.press("Escape");
+    await action("page:Activity");
+    await page.locator(".record summary").first().click();
+    await page.locator(".record[open] button").click();
+    await title("Compare version");
+    await page.keyboard.press("Escape");
+    await action("handoff");
+    await page.waitForSelector("#copytext");
+    await page.keyboard.press("Escape");
+
+    await action("projects");
+    await action("new");
+    await page.fill("dialog [name=name]", "Fresh project");
+    await page.fill("dialog [name=goal]", "Practice reviews");
+    await page.fill("dialog [name=audience]", "Designers");
+    await page.keyboard.press("Escape");
+    await action("projects");
+    await action("new");
+    assert.equal(await page.inputValue("dialog [name=name]"), "Fresh project");
+    await submit();
+    await closed();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await action("menu");
+    await action("projects");
+    await action("import");
+    await page.fill("dialog [name=path]", source);
+    await submit();
+    await action("manual");
+    for (const next of ["Team", "Rules", "Documents", "Review"]) {
+      await page.getByRole("button", { name: "Continue to " + next }).click();
+    }
+    await page.getByRole("button", { name: "Create working copy" }).click();
+    await closed();
+    assert.equal(fs.readFileSync(original, "utf8"), "# Storefront\n");
+    await page.waitForSelector(".flowStage");
+    assert.deepEqual(errors, []);
+    console.log("Tenet UI smoke passed");
+  } finally {
+    await browser?.close();
+    if (server.exitCode === null && server.signalCode === null) {
+      const stopped = once(server, "exit");
+      server.kill();
+      await stopped;
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

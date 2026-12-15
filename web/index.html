@@ -10,22 +10,27 @@
     <script defer src="markdown.js"></script>
     <script defer src="canvas.js"></script>
     <script defer src="assistant.js"></script>
-    <link rel="stylesheet" href="workflow.css">
+    <link rel="stylesheet" href="workflow.css" />
     <script defer src="process.js"></script>
-    <link rel="stylesheet" href="guide.css">
+    <link rel="stylesheet" href="guide.css" />
     <script defer src="guide.js"></script>
     <script defer src="import.js"></script>
-    <link rel="stylesheet" href="stacks.css">
+    <link rel="stylesheet" href="stacks.css" />
     <script defer src="stacks.js"></script>
-    <link rel="stylesheet" href="studio.css">
+    <link rel="stylesheet" href="studio.css" />
     <script defer src="studio.js"></script>
+    <link rel="stylesheet" href="shell.css" />
+    <link rel="stylesheet" href="team.css" />
+    <link rel="stylesheet" href="workbench.css" />
+    <link rel="stylesheet" href="guidance.css" />
     <script defer src="app.js"></script>
   </head>
   <body>
+    <a href="#workspace" class="skip">Skip to workspace</a>
+    <nav id="rail" aria-label="Project navigation"></nav>
     <header></header>
-    <nav></nav>
-    <main></main>
-    <dialog></dialog>
+    <main id="workspace" tabindex="-1"></main>
+    <dialog aria-labelledby="dialogTitle"></dialog>
     <div id="toast" role="status"></div>
   </body>
 </html>

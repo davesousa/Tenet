@@ -1,32 +1,64 @@
 let wizard = null;
 const phases = ["Inventory", "Process", "Team", "Rules", "Documents", "Review"];
 const draftKey = "agentswarm-import-v1";
+let importInMemory = false;
+function showImportStorage() {
+  const note = dialog.querySelector(".importStorage");
+  if (!note) return;
+  note.classList.toggle("warn", importInMemory);
+  note.textContent = importInMemory
+    ? "Storage full · Keep this tab open to preserve recent edits"
+    : "Draft saved in this browser";
+  const close = dialog.querySelector('.actions [data-act="close"]');
+  if (close) close.textContent = importInMemory ? "Close" : "Save & close";
+}
 function saveWizard() {
   if (!wizard) return;
-  localStorage.setItem(draftKey, JSON.stringify(wizard));
-  sessionStorage.resumeOnReload = "yes";
+  try {
+    localStorage.setItem(draftKey, JSON.stringify(wizard));
+    sessionStorage.resumeOnReload = "yes";
+    importInMemory = false;
+  } catch {
+    importInMemory = true;
+  }
+  showImportStorage();
 }
 function clearWizard() {
   localStorage.removeItem(draftKey);
   delete sessionStorage.resumeOnReload;
   wizard = null;
+  importInMemory = false;
 }
 function resumeWizard() {
-  wizard = JSON.parse(localStorage.getItem(draftKey));
+  if (!importInMemory) wizard = JSON.parse(localStorage.getItem(draftKey));
   if (!wizard) return;
   if (wizard.job) return monitorImport(wizard);
+  guidePane =
+    wizard.guideJob || wizard.proposal
+      ? "chat"
+      : wizard.step === 5
+        ? "edit"
+        : "map";
   importStep(wizard.step || 0);
 }
 function startImport() {
-  if (localStorage.getItem(draftKey)) {
-    const draft = JSON.parse(localStorage.getItem(draftKey));
+  if (importInMemory || localStorage.getItem(draftKey)) {
+    const draft = importInMemory
+      ? wizard
+      : JSON.parse(localStorage.getItem(draftKey));
     return modal(
       "Resume import?",
       "<p>" +
         esc(draft.name) +
         " · " +
         (draft.job ? "Codex review" : phases[draft.step || 0]) +
-        "</p><p>Your saved selections and edits are available in this browser.</p>",
+        '</p><p class="importPath">' +
+        esc(draft.path) +
+        "</p>" +
+        (importInMemory
+          ? '<p class="warn">Recent edits are only available in this tab. Keep it open.</p>'
+          : "<p>Resume your selections and edits in this browser. The original folder is unchanged.</p>") +
+        (draft.proposal ? "<p>An AI proposal is waiting for review.</p>" : ""),
       "Resume import",
       resumeWizard,
       draft.job || draft.guideJob
@@ -36,7 +68,7 @@ function startImport() {
   }
   modal(
     "Import project",
-    '<button type="button" id="pickFolder">' +
+    '<p>Build a working copy from an existing project. The original folder stays untouched.</p><button type="button" id="pickFolder">' +
       icon("folder-open") +
       '<strong>Choose a folder</strong><span>or drop a project folder here</span></button><div id="folderOptions"></div>' +
       field(
@@ -46,20 +78,29 @@ function startImport() {
         "input",
         'placeholder="C:/Projects/MyApp"',
       ) +
-      '<p>Scan Markdown locally. This step reads filenames and document text. It does not send content to Codex or change the source folder.</p><div id="scanning"></div>',
+      '<p>Scan Markdown locally. You’ll choose what to share with Codex in the next step.</p><div id="scanning" role="status"></div>',
     "Scan folder",
     async (data) => {
       const box = $("#scanning");
       box.textContent = "Checking documents, links and duplicates…";
       data.path = cleanFolder(data.path);
-      const scan = await api("inspect", data);
+      let scan;
+      try {
+        scan = await api("inspect", data);
+      } finally {
+        box.textContent = "";
+      }
       if (!box.isConnected || !dialog.open) return;
-      localStorage.tenetRecentFolders = JSON.stringify(
-        [data.path, ...recentFolders().filter((x) => x !== data.path)].slice(
-          0,
-          10,
-        ),
-      );
+      try {
+        localStorage.tenetRecentFolders = JSON.stringify(
+          [data.path, ...recentFolders().filter((x) => x !== data.path)].slice(
+            0,
+            10,
+          ),
+        );
+      } catch {
+        // A full recent-folder list should never block a local scan.
+      }
       wizard = {
         ...data,
         scan,
@@ -82,14 +123,20 @@ function importRequest() {
 function inventoryPage() {
   const { scan, modes, include } = wizard;
   return (
-    field("name", "New working copy", wizard.name) +
-    `<p>${scan.docs.length} Markdown files · ${scan.files.toLocaleString()} files to copy · ${(scan.size / 1e6).toFixed(1)} MB before archives</p>
+    '<div class="inventoryMain"><h3>Choose source documents</h3><p class="importPath">' +
+    esc(wizard.path) +
+    "</p>" +
+    `<p>${scan.docs.length} Markdown ${scan.docs.length === 1 ? "file" : "files"} · ${scan.files.toLocaleString()} files to copy · ${scan.size < 1e5 ? Math.ceil(scan.size / 1000) + " KB" : (scan.size / 1e6).toFixed(1) + " MB"} before archives</p>
  <div id="localIssues"></div>
  <details><summary>Excluded folders and links (${scan.skipped.length})</summary><pre>${esc(scan.skipped.join("\n") || "None")}</pre></details>
- <h3>Which documents control the project?</h3><p>Rewrite replaces an original with the managed documentation set. Reference keeps the file in place. Archive keeps only a historical copy. All original Markdown is archived in the new folder.</p>
+ <p><strong>Rewrite</strong> uses the source for managed documents. <strong>Reference</strong> keeps its path. <strong>Archive</strong> keeps only the original snapshot. Reserved paths require Rewrite.</p>
  <div class="inventory"><div class="docChoice"><strong>Source</strong><strong>Destination</strong><strong>AI</strong></div>${scan.docs.map((d, i) => `<div class="docChoice" data-doc="${i}"><div><button type="button" data-read="${i}" class="sourceLink">${esc(d.file)}</button><small>${esc(d.title)}</small></div><select aria-label="Destination for ${esc(d.file)}" ${d.locked ? "disabled" : ""}>${["rewrite", "reference", "archive"].map((m) => '<option value="' + m + '" ' + (modes[d.file] === m ? "selected" : "") + ">" + m[0].toUpperCase() + m.slice(1) + "</option>").join("")}</select><input type="checkbox" aria-label="Include ${esc(d.file)} in AI analysis" ${modes[d.file] === "reference" ? "" : "disabled"} ${modes[d.file] === "rewrite" || (modes[d.file] === "reference" && include.includes(d.file)) ? "checked" : ""}></div>`).join("")}</div>
- <p id="coverage"></p><label>Optional context<textarea name="feedback" placeholder="Which instructions are current? What should change?">${esc(wizard.feedback)}</textarea></label>
- <p>Codex receives the selected text, reference paths and your context. Check for private material before continuing. Manual setup uses the solo template without AI.</p>`
+ ${scan.docs.length ? "" : "<p>No Markdown found. Manual setup creates a starter team and documents.</p>"}
+ </div><div class="inventorySide">${field("name", "New working copy", wizard.name)}
+ <p>All original Markdown goes into the archive in the new folder.</p>
+ <h3>AI context</h3><p id="coverage" role="status"></p><label>Optional context<textarea name="feedback" placeholder="Which instructions are current? What should change?">${esc(wizard.feedback)}</textarea></label>
+ <p>Codex receives selected text, reference paths and your context. Check for private material before continuing.</p>
+ <p>Use Manual setup for a solo template without AI.</p></div>`
   );
 }
 function readInventory() {
@@ -140,9 +187,10 @@ function readInventory() {
     $("#localIssues").innerHTML = grouped;
   $("#coverage").textContent =
     count +
-    " documents selected for Codex · " +
+    (count === 1 ? " document" : " documents") +
+    " selected for Codex · " +
     chars.toLocaleString() +
-    " characters";
+    (chars === 1 ? " character" : " characters");
 }
 function importStep(i) {
   const w = wizard;
@@ -155,7 +203,8 @@ function importStep(i) {
   w.step = i;
   saveWizard();
   const head =
-    '<div class="phases">' +
+    '<div class="importMeta"><span class="importStorage" role="status"></span><span>Original folder unchanged</span></div>' +
+    '<div class="phases" role="group" aria-label="Import steps">' +
     phases
       .map((label, j) =>
         i
@@ -165,7 +214,13 @@ function importStep(i) {
               "",
               i === j ? "here" : "flat",
             )
-          : "<span>" + (j + 1) + " " + label + "</span>",
+          : '<span class="' +
+            (j === 0 ? "here" : "") +
+            '">' +
+            (j + 1) +
+            " " +
+            label +
+            "</span>",
       )
       .join("") +
     "</div>";
@@ -179,7 +234,7 @@ function importStep(i) {
     i === 5
       ? "Create working copy"
       : i
-        ? "Continue"
+        ? "Continue to " + phases[i + 1]
         : "Audit and draft with Codex",
     async () => {
       if (i === 0) return prepare(true);
@@ -198,6 +253,8 @@ function importStep(i) {
         status.textContent =
           "Checking the source and creating the working copy…";
         const container = status.closest("form");
+        const preventClose = (event) => event.preventDefault();
+        dialog.addEventListener("cancel", preventClose);
         container.inert = true;
         let result;
         try {
@@ -208,6 +265,7 @@ function importStep(i) {
             edits: w.edits,
           });
         } finally {
+          dialog.removeEventListener("cancel", preventClose);
           container.inert = false;
           status.textContent = "";
         }
@@ -222,13 +280,20 @@ function importStep(i) {
     },
     i
       ? btn("back", "Back", "arrow-left") +
-          (w.undo ? actionChip("undo", "Undo AI edits", "undo-2") : "")
+          (w.undo && !w.proposal
+            ? actionChip("undo", "Undo AI edits", "undo-2")
+            : "")
       : (w.inventoryBackup
           ? btn("returnDraft", "Return to draft", "arrow-left")
           : "") + btn("manual", "Manual setup"),
   );
   const form = dialog.querySelector("form");
   dialog.scrollTop = 0;
+  form.querySelector(".phases .here").setAttribute("aria-current", "step");
+  form
+    .querySelector(".phases .here")
+    .scrollIntoView({ block: "nearest", inline: "nearest" });
+  showImportStorage();
   if (!i) {
     readInventory();
     form.oninput = (e) => {
@@ -239,8 +304,6 @@ function importStep(i) {
       saveWizard();
     };
   } else wireGuide(form);
-  form.querySelector('.actions [data-act="close"]').textContent =
-    "Save & close";
   async function prepare(ai) {
     if (!form.reportValidity()) return;
     if (
@@ -293,6 +356,7 @@ function importStep(i) {
       const row = link.closest(".docChoice");
       if (row.querySelector("pre")) {
         row.querySelector("pre").remove();
+        link.setAttribute("aria-expanded", "false");
         return;
       }
       link.disabled = true;
@@ -302,6 +366,7 @@ function importStep(i) {
           "beforeend",
           "<pre>" + esc(result.body) + "</pre>",
         );
+        link.setAttribute("aria-expanded", "true");
       } catch (err) {
         form.querySelector("#importStatus").textContent = err.message;
       } finally {
@@ -312,7 +377,7 @@ function importStep(i) {
     const [action, index] = (
       e.target.closest("button")?.dataset.act || ""
     ).split(":");
-    if (action === "back") goPhase(i - 1);
+    if (action === "back") await goPhase(i - 1);
     if (action === "returnDraft") {
       const backup = w.inventoryBackup;
       Object.assign(w, backup);
@@ -322,6 +387,7 @@ function importStep(i) {
   };
 }
 function resetAnalysis(w, result) {
+  guidePane = "map";
   for (const k of [
     "inventoryBackup",
     "failed",
@@ -344,11 +410,12 @@ async function monitorImport(w, launch = false) {
     "Reviewing " + w.name,
     '<div class="jobBox"><div class="jobHead">' +
       icon("sparkles") +
-      ' GPT-6.3 Astra · High <span id="elapsed"></span></div><p id="jobStatus" role="status">Checking selected documents…</p><p>Large projects can take several minutes. You can close this window or refresh. Choose Import existing project to resume. The source folder stays unchanged.</p></div>' +
+      ' GPT-6.3 Astra · High <span id="elapsed"></span></div><p id="jobStatus" role="status">Checking selected documents…</p><p>Large projects can take several minutes. Choose Import existing project to resume. The source folder stays unchanged.</p><p class="importStorage" role="status"></p></div>' +
       btn("close", "Continue in background", "arrow-right", "project"),
   );
   const status = $("#jobStatus"),
     elapsed = $("#elapsed");
+  showImportStorage();
   let lost = false;
   const timer = setInterval(() => {
     if (!dialog.open || !status.isConnected) {
@@ -413,9 +480,10 @@ async function monitorImport(w, launch = false) {
 async function compareVersion(version) {
   const result = await api("compare", { version });
   const edits = Object.entries(result.changes);
+  const blocked = Object.keys(s.pending).length > 0;
   modal(
-    "Version " + version,
-    "<p>" +
+    "Compare version " + version,
+    '<div class="versionCompare"><p>' +
       esc(result.title) +
       " · " +
       new Date(result.time).toLocaleString() +
@@ -425,10 +493,32 @@ async function compareVersion(version) {
           esc(result.stackNames.join(", ")) +
           ". The first will be active.</p>"
         : "") +
-      (edits.map(([f, d]) => "<h3>" + esc(f) + "</h3>" + diff(d)).join("") ||
-        "Managed documents match this version.") +
-      "<p>Restoring writes the six managed files and project settings as a new version. Reference files and code stay untouched.</p>",
-    edits.length || result.stackChange ? "Restore version" : "",
+      "<h3>Current version " +
+      s.rev +
+      " → Version " +
+      version +
+      "</h3>" +
+      (edits
+        .map(
+          ([f, d], i) =>
+            "<details" +
+            (i ? "" : " open") +
+            "><summary>" +
+            esc(f) +
+            "</summary>" +
+            diff(d, "Current version", "Version " + version) +
+            "</details>",
+        )
+        .join("") || "Managed documents match this version.") +
+      "<p>Restoring saves the six managed documents and project settings as a new version. References, code, archives and browser layout stay untouched.</p>" +
+      (blocked
+        ? '<p class="warn">Resolve external changes before restoring this version.</p>' +
+          btn("page:Changes", "Review external changes", "arrow-right")
+        : "") +
+      "</div>",
+    !blocked && (edits.length || result.stackChange)
+      ? "Restore as new version"
+      : "",
     async () => {
       apply(await api("rollback", { version }));
       toast("Version restored");

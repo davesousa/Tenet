@@ -180,7 +180,7 @@ function guideMap() {
       return (
         '<path d="' +
         path +
-        '" marker-end="url(#tip)"><title>' +
+        '" marker-end="url(#guideTip)"><title>' +
         esc(when) +
         "</title></path>"
       );
@@ -195,7 +195,7 @@ function guideMap() {
     width +
     '" height="' +
     height +
-    '" fill="none" stroke="#9783d8" stroke-width="1.6"><defs><marker id="tip" markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto"><polygon points="0,0 5,3 0,6" fill="#9783d8"/></marker></defs>' +
+    '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><defs><marker id="guideTip" markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto"><polygon points="0,0 5,3 0,6" fill="currentColor"/></marker></defs>' +
     lines +
     "</svg>" +
     nodes
@@ -235,7 +235,13 @@ function guideEditor() {
   const { step, at, p, preview } = wizard,
     n = currentItems()[at];
   const remove = actionChip("remove", "Remove from draft", "trash-2", "danger");
-  if (step === 5) return markdown(preview[n]);
+  if (step === 5)
+    return (
+      '<div class="copySummary"><strong>Preview of the new copy</strong><p>' +
+      Object.keys(preview).length +
+      " files to review, including any revised references. Creating the copy also includes regular files and local configuration. Originals go into the archive.</p></div>" +
+      markdown(preview[n])
+    );
   if (step === 4)
     return at
       ? (wizard.include.includes(n)
@@ -261,7 +267,16 @@ function guideEditor() {
         ? select(
             "parent",
             "Reports to",
-            p.team.filter((a) => a !== n).map((a) => [a.id, a.name]),
+            p.team
+              .filter((a) => {
+                let parent = a;
+                for (let k = 0; parent && k < p.team.length; k++) {
+                  if (parent === n) return false;
+                  parent = p.team.find((role) => role.id === parent.parent);
+                }
+                return true;
+              })
+              .map((a) => [a.id, a.name]),
             n.parent,
           )
         : "<p>Root · Inherits the active chat</p>") +
@@ -295,7 +310,7 @@ function guideEditor() {
             ),
             r.to,
           ) +
-          actionChip("unlink:" + j, "", "x") +
+          actionChip("unlink:" + j, "Unlink", "x") +
           "</div></div>",
       )
       .join("") +
@@ -311,7 +326,15 @@ function guidePage() {
   w.at = Math.max(0, Math.min(w.at || 0, currentItems().length - 1));
   const issues = checkPaths(w.p.flow);
   return (
-    '<div class="guideGrid"><div class="gLeft"><div class="gBar"><strong>' +
+    '<div class="guidePanels" role="group" aria-label="Workspace pane">' +
+    [
+      ["map", i > 2 ? "List" : "Map"],
+      ["edit", i === 5 ? "Preview" : "Edit"],
+      ["chat", w.proposal ? "Proposal" : "Ask AI"],
+    ]
+      .map(([pane, label]) => actionChip("pane:" + pane, label))
+      .join("") +
+    '</div><div class="guideGrid"><div class="gLeft"><div class="gBar"><strong>' +
     phases[i] +
     " · " +
     currentItems().length +
@@ -353,7 +376,16 @@ function guidePage() {
         ) +
         "</pre></details>"
       : "") +
-    '</div><div class="gEditor"><small>' +
+    '</div><div class="gEditor">' +
+    (w.proposal
+      ? actionChip(
+          "showDiff",
+          "Review AI proposal to unlock editing",
+          "file-diff",
+          "jumpDiff",
+        )
+      : "") +
+    "<small>" +
     esc(focusName()) +
     "</small>" +
     guideEditor() +
@@ -379,7 +411,7 @@ function paintChat() {
   box.innerHTML =
     '<div class="gBar"><strong>' +
     icon("sparkles") +
-    ' Project guide</strong><small>Astra 6.3 · High</small></div><div class="gLog">' +
+    ' Project guide</strong><small>Astra 6.3 · High</small></div><div class="gLog" role="log" aria-label="Guide conversation">' +
     (w.history || [])
       .map(
         (m) =>
@@ -423,16 +455,16 @@ function paintChat() {
         "</details>"
       : "") +
     (proposal
-      ? '<div class="gProposal"><strong>Proposed edits · ' +
+      ? '<div class="gProposal" tabindex="-1"><strong>AI proposal · ' +
         Object.keys(proposal.changes).length +
-        " files</strong><p>Open each file to compare. Apply or discard to resume manual edits.</p>" +
+        " files</strong><p>Compare the changes below. Applying updates only this draft. You can undo until your next manual edit.</p>" +
         Object.entries(proposal.changes)
           .map(
             ([f, d]) =>
               "<details><summary>" +
               esc(f) +
               "</summary>" +
-              diff(d) +
+              diff(d, "Current draft", "AI proposal") +
               "</details>",
           )
           .join("") +
@@ -475,8 +507,8 @@ function paintChat() {
     (ready || proposal || w.guideJob
       ? ""
       : actionChip("explain", "Explain & trace") +
-        actionChip("clean", "Remove everywhere")) +
-    '</div><textarea id="question" placeholder="' +
+        actionChip("clean", "Ask about removal")) +
+    '</div><textarea id="question" aria-label="Message to the project guide" placeholder="' +
     (proposal
       ? "What should change in this proposal?"
       : "Ask a question or describe a change…") +
@@ -495,6 +527,7 @@ function paintChat() {
   log.scrollTop = log.scrollHeight;
 }
 
+let guidePane = "map";
 function wireGuide(form) {
   const w = wizard,
     i = w.step,
@@ -503,11 +536,42 @@ function wireGuide(form) {
   if (w.proposal)
     form
       .querySelectorAll(
-        ".gEditor input,.gEditor textarea,.gEditor select,.gEditor button:not([data-guide^=include]),[data-guide=add]",
+        ".gEditor input,.gEditor textarea,.gEditor select,.gEditor button:not([data-guide^=include],[data-guide=showDiff]),[data-guide=add]",
       )
       .forEach((el) => (el.disabled = true));
   const error = (msg) => (form.querySelector("#error").textContent = msg);
   const redraw = () => importStep(i);
+  function activatePane(pane) {
+    guidePane = pane;
+    form.querySelector(".guideGrid").dataset.pane = pane;
+    form
+      .querySelectorAll("[data-guide^='pane:']")
+      .forEach((button) =>
+        button.setAttribute(
+          "aria-pressed",
+          button.dataset.guide === "pane:" + pane,
+        ),
+      );
+    if (pane === "map")
+      form
+        .querySelector(".gMap .chosen")
+        ?.scrollIntoView({ block: "nearest", inline: "center" });
+  }
+  activatePane(guidePane);
+  form.addEventListener(
+    "invalid",
+    (event) => {
+      if (event.target.closest(".gEditor")) activatePane("edit");
+    },
+    true,
+  );
+  function compose(question) {
+    activatePane("chat");
+    w.question = [w.question?.trim(), question].filter(Boolean).join("\n\n");
+    $("#question").value = w.question;
+    saveWizard();
+    $("#question").focus();
+  }
   paintChat();
   if (w.guideJob) followGuide(form, w, false).catch((e) => error(e.message));
   for (const node of w.applied?.nodes || []) {
@@ -521,7 +585,7 @@ function wireGuide(form) {
   $(".gMap .chosen")?.scrollIntoView({ block: "nearest", inline: "center" });
   if ($("#sourceBody")) {
     const box = $("#sourceBody");
-    if (w.edits?.[n]) box.textContent = w.edits[n];
+    if (w.edits?.[n] != null) box.textContent = w.edits[n];
     else
       api("readSource", { ...importRequest(), file: n })
         .then((r) => (box.textContent = r.body))
@@ -532,6 +596,7 @@ function wireGuide(form) {
     delete w.proposal;
     delete w.search;
     delete w.undo;
+    form.querySelector(".applied")?.remove();
     saveWizard();
   }
   form.oninput = (e) => {
@@ -584,7 +649,12 @@ function wireGuide(form) {
     if (!e.target.closest("button")) captureSelection();
   });
   form.onkeydown = (e) => {
-    if (e.target.id === "question" && e.key === "Enter" && !e.shiftKey) {
+    if (
+      e.target.id === "question" &&
+      e.key === "Enter" &&
+      !e.shiftKey &&
+      !e.isComposing
+    ) {
       e.preventDefault();
       form.querySelector('[data-guide="ask"]').click();
     }
@@ -595,44 +665,48 @@ function wireGuide(form) {
     const [action, arg] = key.split(":");
     error("");
     try {
+      if (action === "pane") return activatePane(arg);
       if (action === "showDiff") {
+        activatePane("chat");
+        $(".gProposal").focus({ preventScroll: true });
         $(".gProposal").scrollIntoView({ block: "nearest" });
         return;
       }
       if (action === "quote") {
-        w.question =
+        compose(
           "What does this passage mean, and where does it come from? “" +
-          passage +
-          "”";
-        $("#question").value = w.question;
-        saveWizard();
-        $("#question").focus();
+            passage +
+            "”",
+        );
         return;
       }
       if (action === "pick") {
         w.at = +arg;
-        return redraw();
+        guidePane = "edit";
+        redraw();
+        const target =
+          dialog.querySelector(".gEditor :is(input,textarea,button):enabled") ||
+          dialog.querySelector(".gEditor");
+        if (!target.matches("input,textarea,button")) target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+        return;
       }
       if (action === "phase") {
         return await goPhase(+arg);
       }
       if (action === "finding") {
-        w.question =
+        compose(
           "Explain this initial audit finding and trace its sources. Does it still apply to the current draft? " +
-          w.findings[arg].problem;
-        $("#question").value = w.question;
-        saveWizard();
-        $("#question").focus();
+            w.findings[arg].problem,
+        );
         return;
       }
       if (action === "explain" || action === "clean") {
-        w.question =
+        compose(
           action === "explain"
             ? "What does this mean in plain English? Where did it come from, when does it apply and do we need it?"
-            : "Propose removing this requirement everywhere it applies. Reconnect the process, update related instructions and references, and preserve unrelated requirements.";
-        $("#question").value = w.question;
-        saveWizard();
-        $("#question").focus();
+            : "Propose removing this requirement everywhere it applies. Reconnect the process, update related instructions and references, and preserve unrelated requirements.",
+        );
         return;
       }
       if (action === "include") {
@@ -640,12 +714,13 @@ function wireGuide(form) {
         if (!w.include.includes(file)) w.include.push(file);
         const hit = w.search?.matches.find((m) => m.file === file);
         if (hit) hit.excluded = false;
-        w.question = hit
-          ? "Check " +
-            file +
-            " too and update the previous recommendation across all affected documents."
-          : "Explain " + file + " and check how it aligns with the project.";
-        saveWizard();
+        compose(
+          hit
+            ? "Check " +
+                file +
+                " too and update the previous recommendation across all affected documents."
+            : "Explain " + file + " and check how it aligns with the project.",
+        );
         redraw();
         return;
       }
@@ -681,6 +756,16 @@ function wireGuide(form) {
       }
       if (action === "apply" || action === "undo") {
         const next = action === "apply" ? w.proposal : w.undo;
+        let preview;
+        if (i === 5) {
+          form.inert = true;
+          try {
+            preview = await previewWizard(next);
+          } finally {
+            form.inert = false;
+          }
+        }
+        if (!form.isConnected || !dialog.open || wizard !== w) return;
         if (action === "apply") w.undo = { p: w.p, edits: w.edits || {} };
         else {
           delete w.undo;
@@ -703,7 +788,8 @@ function wireGuide(form) {
               ? Object.keys(next.changes).join(", ")
               : "Restored the previous draft.",
         });
-        if (i === 5) w.preview = await previewWizard();
+        if (preview) w.preview = preview;
+        guidePane = "edit";
         return redraw();
       }
       const list = currentItems();
@@ -712,7 +798,7 @@ function wireGuide(form) {
           !confirm(
             "Remove " +
               focusName() +
-              " from the draft only? For related changes, use Remove everywhere in the guide.",
+              " from the draft only? For related changes, use Ask about removal in the guide.",
           )
         )
           return;
@@ -732,6 +818,7 @@ function wireGuide(form) {
             if (a.parent === n.id) a.parent = n.parent;
           });
       } else if (action === "add") {
+        guidePane = "edit";
         if (i === 1) {
           list.push({
             title: "New step",
@@ -768,15 +855,26 @@ function wireGuide(form) {
     }
   });
 }
-function previewWizard() {
+function previewWizard(draft = wizard) {
   return api("preview", {
     ...importRequest(),
-    p: wizard.p,
-    edits: wizard.edits,
+    p: draft.p,
+    edits: draft.edits,
   });
 }
 async function goPhase(step) {
-  if (step === 5) wizard.preview = await previewWizard();
+  if (step === 5) {
+    const form = dialog.querySelector("form");
+    form.inert = true;
+    try {
+      const preview = await previewWizard();
+      if (!form.isConnected || !dialog.open) return;
+      wizard.preview = preview;
+    } finally {
+      form.inert = false;
+    }
+  }
+  guidePane = step === 5 ? "edit" : "map";
   if (step !== wizard.step) wizard.at = 0;
   importStep(step);
 }

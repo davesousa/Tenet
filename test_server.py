@@ -8,6 +8,11 @@ import server
 
 
 class WorkspaceTests(unittest.TestCase):
+    def test_diff_separates_final_lines_without_trailing_newlines(self):
+        text = server.diffs({"file": "old"}, {"file": "new"})["file"]
+        self.assertIn("\n-old\n", text)
+        self.assertIn("\n+new\n", text)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -19,6 +24,35 @@ class WorkspaceTests(unittest.TestCase):
         return server.api(
             dict(action=action, id=state["id"], rev=state["rev"], p=state["p"], **data)
         )
+
+    def test_review_before_writing_rules(self):
+        state = self.update(self.sample, "resolve", file=server.RULES, accept=False)
+        original = self.file.read_bytes()
+        state["p"]["rules"][0]["text"] = "Review checkout once"
+        preview = self.update(state, "savePreview")["changes"]
+        self.assertEqual(set(preview), {server.RULES})
+        self.assertIn("Review checkout once", preview[server.RULES])
+        self.assertEqual(self.file.read_bytes(), original)
+        with self.assertRaisesRegex(ValueError, "Review"):
+            self.update(state, preview={})
+        self.assertEqual(self.file.read_bytes(), original)
+        saved = self.update(state, preview=preview, source="audit")
+        self.assertEqual(saved["history"][0]["changes"], preview)
+        self.assertEqual(saved["history"][0]["title"], "Approved rule audit edits")
+        self.assertEqual(saved["rev"], state["rev"] + 1)
+
+    def test_preview_preserves_unrelated_changes_and_rechecks_on_save(self):
+        state = self.sample
+        original = self.file.read_bytes()
+        state["p"]["prd"] += "\nClarified brief"
+        changes = self.update(state, "savePreview")["changes"]
+        self.assertEqual(set(changes), {server.PRD})
+        self.assertEqual(self.file.read_bytes(), original)
+        path = self.file.parent.parent / server.PRD
+        path.write_text("Changed during review", encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "Files changed"):
+            self.update(state, preview=changes)
+        self.assertEqual(path.read_text(encoding="utf8"), "Changed during review")
 
     def test_unrelated_change_preserves_outside_edit(self):
         original = self.file.read_bytes()

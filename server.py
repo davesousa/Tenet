@@ -410,7 +410,8 @@ def scan(s):
 def diffs(before, after):
     return {
         f: "".join(
-            difflib.unified_diff(
+            line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
+            for line in difflib.unified_diff(
                 before.get(f, "").splitlines(True),
                 after.get(f, "").splitlines(True),
                 "Approved",
@@ -423,7 +424,7 @@ def diffs(before, after):
     }
 
 
-def save(s, p, title="Updated in Tenet"):
+def project_updates(s, p):
     before = render(s["p"])
     if s["p"]["team"] != p["team"] or s["p"].get("stack") != p.get("stack"):
         for name in ("docs/TEAM.md", "HANDOFF.md", "AGENTS.md"):
@@ -433,6 +434,11 @@ def save(s, p, title="Updated in Tenet"):
         not set(updates).intersection(diffs(s["docs"], s["observed"])),
         "Review external edits to this document before saving.",
     )
+    return updates
+
+
+def save(s, p, title="Updated in Tenet"):
+    updates = project_updates(s, p)
     docs = {**s["docs"], **updates}
     changes = diffs(s["docs"], docs)
     for f in changes:
@@ -441,7 +447,7 @@ def save(s, p, title="Updated in Tenet"):
     record(s, title, changes)
 
 
-def resolve(s, f, accept, revision=None):
+def resolve(s, f, accept, revision=None, *, from_chat=False):
     current = s["observed"].get(f)
     original = s["docs"].get(f)
     disk_before = current
@@ -494,7 +500,9 @@ def resolve(s, f, accept, revision=None):
     record(
         s,
         (
-            "Revised and accepted "
+            "Approved via Ask AI · "
+            if from_chat
+            else "Revised and accepted "
             if revision is not None
             else "Accepted "
             if accept
@@ -652,6 +660,7 @@ def api(b):
         pending = scan(s)
         if action in (
             "save",
+            "savePreview",
             "stack",
             "stackPreview",
             "libraryEdit",
@@ -675,6 +684,23 @@ def api(b):
                 return stacks.edit_library(ROOT, atomic, s["p"], b)
             if action in ("stack", "stackPreview"):
                 updated, title, selectedStack = stacks.change(s["p"], b, ROOT, validate)
+                if b["op"] == "edit":
+                    updates = project_updates(s, updated)
+                    changes = diffs(s["docs"], {**s["docs"], **updates})
+                    if action == "stackPreview":
+                        warnings = []
+                        if changes:
+                            warnings = stacks.warnings(
+                                updated,
+                                [
+                                    n
+                                    for w in processes.collection(updated)
+                                    for n in w["flow"]
+                                ],
+                            )
+                        return dict(changes=changes, warnings=warnings)
+                    if "preview" in b:
+                        check(b["preview"] == changes, "Review the team changes again.")
                 if b["op"] == "activate":
                     files = ("AGENTS.md", "docs/TEAM.md", "HANDOFF.md")
                     check(
@@ -711,7 +737,7 @@ def api(b):
             if action in ("flowCheck", "flow"):
                 check(
                     PROCESS not in pending,
-                    "Review the pending process edit in Changes before publishing.",
+                    "Resolve the pending process edit in Review before publishing.",
                 )
                 updated, issues = processes.prepare(s, b)
                 proposed = updated["process"]
@@ -731,16 +757,34 @@ def api(b):
                 )
             if action == "flow":
                 save(s, updated, "Updated project processes")
-            if action == "save":
+            if action in ("save", "savePreview"):
                 check(
                     b["p"].get("workflows") == s["p"].get("workflows")
                     and b["p"]["process"] == s["p"]["process"],
                     "Review process changes in the process editor.",
                 )
-                save(s, b["p"])
+                if action == "savePreview" or "preview" in b:
+                    updates = project_updates(s, b["p"])
+                    changes = diffs(s["docs"], {**s["docs"], **updates})
+                    if action == "savePreview":
+                        return dict(changes=changes)
+                    check(
+                        b["preview"] == changes,
+                        "Review the updated file changes again.",
+                    )
+                title = "Updated in Tenet"
+                if b["p"]["rules"] != s["p"]["rules"]:
+                    title = (
+                        "Approved rule audit edits"
+                        if b.get("source") == "audit"
+                        else "Edited project rules"
+                    )
+                elif b["p"]["prd"] != s["p"]["prd"]:
+                    title = "Edited project brief"
+                save(s, b["p"], title)
             elif action == "approve":
                 check(b["file"] in review.EDITABLE and b["file"] in s["observed"])
-                resolve(s, b["file"], True, b["revision"])
+                resolve(s, b["file"], True, b["revision"], from_chat=True)
             elif action == "resolve":
                 check(b["file"] in pending)
                 resolve(s, b["file"], b["accept"], b.get("revision"))
@@ -818,6 +862,10 @@ class Handler(BaseHTTPRequestHandler):
             "/assistant.js",
             "/markdown.js",
             "/style.css",
+            "/team.css",
+            "/workbench.css",
+            "/guidance.css",
+            "/shell.css",
             "/icons.js",
             "/inter.woff2",
             "/mark.svg",

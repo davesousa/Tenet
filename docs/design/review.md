@@ -1,8 +1,10 @@
-# Tenet design review
+# Tenet design review · Pre-build findings
+
+**Historical review at `2493265`.** The [approved B + C hybrid](concept.md) supersedes the original visual direction and approval plan. The implemented design keeps review next to the relevant editor and adds a shared Review page for resuming work. The findings below explain the problems that informed it.
 
 **Recommendation** — Keep the graph as the front door. Move publication into a single Review destination. Owners should be able to answer three questions at any point. What has changed on disk? What can I leave and resume? Why did this instruction become a rule?
 
-Read the [desktop concept and image brief](concept.md) and [coverage matrix](coverage.md). This is a proposal for approval. No app behavior has changed.
+The [coverage matrix](coverage.md) records the original interactions and recovery goals.
 
 ## Findings in priority order
 
@@ -25,7 +27,7 @@ Read the [desktop concept and image brief](concept.md) and [coverage matrix](cov
 
 Refero research used style descriptions, screen metadata and flow previews. These are design references, not usability studies. UX, UI and IA specialists reviewed the repository independently. Only the three linked surfaces have repository captures. Audit, guided import, dialogs and recovery were assessed from code and documentation. No live project, AI call, browser test, accessibility test or visual implementation was used to validate the proposal.
 
-## Approval and later validation
+## Original validation plan
 
 Approve the three frames as one direction before implementation. The main trade-off is an extra review step for simple edits. Keep that step short by opening the exact changed lines with the file action already visible. The persistent inspector also costs canvas width, so test the compact layout with a large team.
 

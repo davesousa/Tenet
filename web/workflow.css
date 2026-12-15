@@ -1,185 +1,27 @@
-.processPage {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.flowTop,
 .phases,
 .route {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.flowTop {
-  padding: 16px 28px;
-  border-bottom: 1px solid var(--border);
-  background: #16171c;
-  flex-wrap: wrap;
-}
-.flowTop small,
-.flowSide small,
-.draftItem small,
-.docChoice small {
+.docChoice small,
+.draftItem small {
   color: var(--muted);
-}
-.flowBody {
-  position: relative;
-  min-height: 0;
-  flex: 1;
-  display: flex;
-}
-.flowStage {
-  flex: 1;
-  min-width: 0;
-  cursor: grab;
-  touch-action: none;
-  overflow: auto;
-  background: radial-gradient(circle, #2d2e39 1px, transparent 1px) 0 0/22px
-    22px;
-}
-.flowStage:active {
-  cursor: grabbing;
-}
-.flowPaper {
-  margin: auto;
-  position: relative;
-}
-.flowWorld {
-  position: absolute;
-  transform-origin: 0 0;
-}
-.flowWorld > svg {
-  position: absolute;
-  overflow: visible;
-  fill: none;
-  pointer-events: none;
-}
-.flowWorld path {
-  stroke: #907cc7;
-  stroke-width: 1.7;
-}
-.flowWorld text {
-  font-size: 12px;
-  fill: #d0c4fc;
-  stroke: #101115;
-  stroke-width: 6;
-  paint-order: stroke;
-}
-.stepCard {
-  width: 280px;
-  height: 112px;
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 14px 17px;
-  border-radius: 13px;
-  box-shadow: 0 5px 14px #0004;
-  background: #1c1d23;
-  cursor: grab;
-  user-select: none;
-  text-align: left;
-}
-.stepCard.current {
-  border-color: #ac93f4;
-  background: #252134;
-  box-shadow: 0 0 0 3px #b398ff16;
-}
-.stepCard small,
-.stepCard span {
-  color: #c0aaff;
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  font-size: 12px;
-}
-.stepCard strong,
-.stepCard span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 90%;
-  display: block;
-}
-.stepCard strong {
-  font-size: 15px;
-  font-weight: 580;
-  max-width: 100%;
-}
-.stepCard span {
-  font-size: 12px;
-  color: var(--muted);
-}
-.stepPlus {
-  position: absolute;
-  padding: 0;
-  width: 24px;
-  min-height: 24px;
-  background: #302741;
-  border: 1px solid #7b679d;
-  color: #d7bfff;
-  border-radius: 50%;
-  font-size: 16px;
-}
-.flowControls {
-  position: absolute;
-  bottom: 16px;
-  left: 20px;
-}
-.flowSide {
-  width: clamp(355px, 32vw, 490px);
-  overflow: auto;
-  border-left: 1px solid var(--border);
-  padding: 20px;
-  background: #18191e;
-  line-height: 1.5;
-}
-.flowSide .heading {
-  margin-bottom: 12px;
-}
-.flowSide > * {
-  min-width: 0;
-}
-.flowSide textarea {
-  min-height: 124px;
-}
-.flowSide input,
-.flowSide select {
-  padding: 9px;
-}
-.route {
-  gap: 6px;
-  align-items: center;
-}
-.route label {
-  margin-bottom: 6px;
-}
-.route button {
-  padding: 0 4px;
-  margin-top: 16px;
-}
-.flowSide .actions {
-  justify-content: flex-start;
-  gap: 5px;
-}
-.flowSide .actions button {
-  padding: 0 8px;
-  font-size: 12px;
 }
 .finding,
 .draftItem {
   padding: 12px 14px;
   margin: 10px 0;
-  background: #14151a;
+  background: var(--bg);
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 .finding small,
 #importStatus,
 #auditStatus,
 .draftItem small {
-  color: #c3afff;
+  color: var(--accent);
 }
 .finding p {
   margin: 0;
@@ -193,17 +35,17 @@ dialog:has(.phases) {
   gap: 12px;
   color: var(--muted);
   font-size: 13px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
   padding-bottom: 12px;
 }
 .phases .here {
-  color: #c3aaff;
+  color: var(--accent);
   font-weight: 650;
 }
 .inventory {
   max-height: 33vh;
   overflow: auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 10px;
   font-size: 12px;
 }
@@ -213,12 +55,12 @@ dialog:has(.phases) {
   grid-template-columns: 1fr 122px 22px;
   gap: 10px;
   align-items: center;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
 }
 .docChoice:first-child {
   position: sticky;
   top: 0;
-  background: #24242b;
+  background: var(--raised);
 }
 .docChoice input,
 .docChoice select {
@@ -232,10 +74,10 @@ dialog:has(.phases) {
 dialog:has(.phases) form > .actions {
   position: sticky;
   bottom: -24px;
-  background: #1a1b21;
+  background: var(--panel);
   padding: 15px 0;
   z-index: 3;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
 }
 #importStatus,
 #auditStatus {
@@ -243,30 +85,6 @@ dialog:has(.phases) form > .actions {
   font-size: 13px;
 }
 @media (max-width: 760px) {
-  .flowBody {
-    flex-direction: column;
-  }
-  .flowSide {
-    height: 47%;
-    width: 100%;
-    border-top: 1px solid var(--border);
-  }
-  .flowControls {
-    bottom: 49%;
-    left: 6px;
-  }
-  .flowTop {
-    padding: 10px;
-    gap: 5px;
-  }
-  .flowTop h2,
-  .flowTop small {
-    display: none;
-  }
-  .flowTop button {
-    font-size: 11px;
-    padding: 0 6px;
-  }
   .docChoice {
     grid-template-columns: 1fr 94px 18px;
     padding: 8px;
@@ -288,7 +106,7 @@ dialog:has(.phases) form > .actions {
   border: 0;
   text-align: left;
   background: none;
-  color: #c9b7ff;
+  color: var(--accent);
   min-height: 22px;
   white-space: normal;
   padding: 0;

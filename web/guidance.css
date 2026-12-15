@@ -1,0 +1,266 @@
+/* These surfaces share the app palette, including the project’s dark theme. */
+dialog:has(#importStatus) {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+}
+dialog:has(#scanning),
+dialog:has(#jobStatus) {
+  width: min(570px, 95vw);
+}
+dialog:has(#scanning) form {
+  margin: 0;
+}
+dialog #pickFolder {
+  border: 1px dashed color-mix(in srgb, var(--accent) 60%, var(--line));
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 10px;
+  min-height: 170px;
+}
+dialog #pickFolder .lucide,
+#scanning,
+.jobHead .lucide {
+  color: var(--accent);
+}
+dialog #pickFolder:is(.over, :hover) {
+  background: var(--soft);
+  border-color: var(--accent);
+}
+#folderOptions button {
+  overflow-wrap: anywhere;
+}
+.jobHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+#elapsed {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.jobBox {
+  padding: 12px 0;
+}
+.jobBox .importStorage:not(.warn) {
+  color: var(--muted);
+}
+#jobStatus {
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+dialog:has(.phases) .docChoice {
+  grid-template-columns: minmax(0, 1fr) 130px 32px;
+  border-bottom-color: var(--line);
+}
+.gInventory .inventory {
+  border-color: var(--line);
+  border-radius: 8px;
+}
+.inventory .docChoice:first-child {
+  background: var(--raised);
+  z-index: 1;
+}
+.inventory .docChoice:last-child {
+  border-bottom: 0;
+}
+.inventory .docChoice input {
+  width: 17px;
+  height: 17px;
+}
+.inventory .docChoice select {
+  font-size: 13px;
+}
+.inventory .docChoice .sourceLink {
+  color: var(--accent);
+}
+.inventory .sourceLink:hover {
+  text-decoration: underline;
+}
+.inventory .docChoice small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.gLeft details.applied,
+.gLeft .changeAdded,
+.chatOutcome {
+  color: #06765b;
+}
+.gLeft .changeUpdated {
+  color: #905409;
+}
+.gLeft .changeRemoved {
+  color: #b72f45;
+}
+html[data-theme="dark"]
+  :is(.gLeft details.applied, .gLeft .changeAdded, .chatOutcome) {
+  color: #85dfbf;
+}
+html[data-theme="dark"] .gLeft .changeUpdated {
+  color: #ffce81;
+}
+html[data-theme="dark"] .gLeft .changeRemoved {
+  color: #ffa9b2;
+}
+.gLeft .gMap em {
+  background: var(--raised);
+  border: 1px solid var(--line);
+}
+.gLeft .gMap :is(.changeAdded, .changeUpdated) {
+  border-color: currentColor;
+}
+.gChat .waiting,
+.conversation .waiting {
+  color: var(--text);
+  background: var(--soft);
+}
+.gChat .waiting span,
+.conversation .waiting span {
+  flex: none;
+  border-color: var(--line);
+  border-top-color: var(--accent);
+}
+dialog:has(.conversation) {
+  width: min(710px, 96vw);
+}
+.conversation {
+  gap: 10px;
+  max-height: min(74dvh, 740px);
+}
+.conversation .messages {
+  padding: 16px 6px;
+  border-block: 1px solid var(--line);
+}
+.conversation .chatTools label {
+  min-width: 0;
+  flex: 1;
+}
+.conversation .chatTools select {
+  width: min(340px, 90%);
+  text-overflow: ellipsis;
+}
+.conversation .talk > p {
+  color: var(--text);
+  background: var(--soft);
+}
+.chatStart {
+  margin: auto;
+  max-width: 460px;
+  padding: clamp(8px, 4vh, 44px) 0;
+}
+.chatStart > .lucide {
+  width: 26px;
+  height: 26px;
+  color: var(--accent);
+}
+.chatStart h3 {
+  margin: 10px 0 0;
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+.chatStart p {
+  color: var(--muted);
+  margin: 6px 0 18px;
+}
+.chatStart .choices {
+  align-items: flex-start;
+  flex-direction: column;
+}
+.chatStart button {
+  text-align: left;
+}
+.chatStorage:empty,
+#progress:empty {
+  display: none;
+}
+.chatStorage {
+  font-size: 12px;
+}
+.conversation [data-act="reviewChat"] {
+  color: var(--accent);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 8px;
+}
+dialog:has(.versionCompare),
+dialog:has(.reviewBox) {
+  width: min(780px, 96vw);
+}
+.versionCompare details {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.versionCompare summary {
+  font-weight: 600;
+}
+.versionCompare pre,
+.reviewBox pre {
+  max-height: 42dvh;
+}
+dialog .reviewBox {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+dialog .reviewBox .options [aria-pressed="true"] {
+  background: var(--soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+dialog .reviewBox summary {
+  color: var(--text);
+}
+dialog:has(.reviewBox) form > .actions {
+  background: var(--panel);
+  border-top-color: var(--line);
+  bottom: 0;
+}
+dialog [data-act="backChat"] {
+  margin-left: 6px;
+}
+@media (max-width: 570px) {
+  dialog:has(.phases) .docChoice {
+    grid-template-columns: minmax(0, 1fr) 100px 20px;
+    gap: 6px;
+  }
+  .inventory .docChoice select {
+    font-size: 12px;
+    padding: 4px;
+  }
+  dialog:has(.conversation) {
+    padding: 14px;
+  }
+  .conversation .messages {
+    padding: 10px 2px;
+  }
+  .conversation textarea {
+    min-height: 64px;
+  }
+  .conversation .chatTools {
+    gap: 4px;
+  }
+  .conversation .chatTools label > .lucide {
+    display: none;
+  }
+  .conversation .chatTools select {
+    width: 100%;
+    max-width: 100%;
+  }
+  .conversation .gBar small {
+    font-size: 11px;
+  }
+  .reviewBox .options {
+    flex-wrap: wrap;
+  }
+  dialog:has(.reviewBox) form > .actions {
+    gap: 4px;
+  }
+  dialog:has(.reviewBox) form > .actions button {
+    padding-inline: 9px;
+  }
+}

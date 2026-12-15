@@ -33,6 +33,23 @@ class StackTests(unittest.TestCase):
     def add(self, source):
         return self.op("add", source=source, name=source)["selectedStack"]
 
+    def test_team_review_scopes_writes_to_selected_stack(self):
+        key = self.add("solo")
+        alternate = self.state["p"]["alternates"][0]["team"]
+        alternate[0]["prompt"] = "Keep this alternate private"
+        hidden = self.op("edit", "stackPreview", key=key, team=alternate)
+        self.assertEqual(hidden, dict(changes={}, warnings=[]))
+        team = self.state["p"]["team"]
+        team[1]["prompt"] = "Review the checkout"
+        request = dict(key="main", team=team)
+        preview = self.op("edit", "stackPreview", **request)["changes"]
+        self.assertEqual(set(preview), {"docs/TEAM.md"})
+        with self.assertRaisesRegex(ValueError, "Review"):
+            self.op("edit", preview={}, **request)
+        saved = self.op("edit", preview=preview, **request)
+        self.assertEqual(saved["history"][0]["changes"], preview)
+        self.assertNotEqual(saved["p"]["alternates"][0]["team"], alternate)
+
     def activate(self, key):
         preview = self.op("activate", "stackPreview", key=key)
         return self.op("activate", key=key, preview=preview["changes"])

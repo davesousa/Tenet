@@ -1,6 +1,5 @@
-dialog:has(.phases),
-dialog:has(#scanning),
-dialog:has(#jobStatus) {
+/* Guided import keeps project state, step navigation and actions in view. */
+dialog:has(.phases) {
   width: 100vw;
   height: 100dvh;
   max-height: none;
@@ -8,14 +7,8 @@ dialog:has(#jobStatus) {
   border: 0;
   border-radius: 0;
   padding: 0;
-  overflow: auto;
-  background: #15161b;
-}
-dialog:has(#scanning) form,
-dialog:has(#jobStatus) form {
-  max-width: 680px;
-  margin: 15vh auto;
-  padding: 32px;
+  overflow: hidden;
+  background: var(--panel);
 }
 dialog:has(.phases) form {
   height: 100%;
@@ -23,96 +16,129 @@ dialog:has(.phases) form {
   flex-direction: column;
 }
 dialog:has(.phases) .heading {
-  padding: 16px 26px 8px;
+  padding: 12px 22px 0;
   margin: 0;
 }
-dialog:has(.phases) h2 {
+dialog:has(.phases) .heading h2 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 18px;
   margin: 0;
 }
 dialog:has(.phases) form > .actions {
   position: static;
   margin: 0;
-  padding: 12px 24px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
 }
-dialog:has(.phases) #error,
-dialog:has(.phases) #importStatus {
+dialog:has(.phases) :is(#error, #importStatus) {
   margin: 0;
-  padding: 0 24px;
+  padding: 0 22px;
+  max-height: 16dvh;
+  overflow: auto;
 }
-dialog:has(.phases) #error:not(:empty) {
+dialog:has(.phases) :is(#error, #importStatus):not(:empty) {
   padding-block: 10px;
 }
+.importMeta, .gBar, .gBar strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.importMeta {
+  padding: 0 22px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.importMeta span + span::before { content: "·"; margin-right: 9px; }
 .phases {
-  padding: 4px 24px 12px;
+  display: flex;
+  flex-wrap: nowrap;
+  flex: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 0 18px;
   margin: 0;
   gap: 6px;
+  border-bottom: 1px solid var(--line);
 }
-.phases .here,
-.gMap button.chosen {
-  border-color: #a287ef;
-  background: #282335;
-  color: #ded0ff;
+.phases :is(span, button) {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  color: var(--muted);
+  white-space: pre;
+  border-radius: 6px 6px 0 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
 }
+.phases .here {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  background: var(--soft);
+}
+.importPath { overflow-wrap: anywhere; font: 12px/1.5 Consolas, monospace; }
 .gInventory {
   flex: 1;
   overflow: auto;
-  padding: 22px max(24px, calc(50vw - 540px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 29%);
+  align-items: start;
+  gap: clamp(24px, 4vw, 64px);
+  padding: 32px max(24px, calc((100vw - 1240px) / 2));
 }
-.gInventory .inventory {
-  max-height: 48vh;
-}
+.gInventory .inventory { max-height: 48dvh; }
+.inventoryMain h3 { margin: 0; font-size: 18px; }
+.inventorySide { border-left: 1px solid var(--line); padding-left: 24px; }
+.inventorySide h3 { padding-top: 20px; border-top: 1px solid var(--line); }
+.inventorySide textarea { min-height: 130px; }
+.gInventory p { color: var(--muted); }
+.gInventory strong, #coverage { color: var(--text); }
+.guidePanels { display: none; }
 .guideGrid {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(300px, 1fr) minmax(295px, 27vw) minmax(
-      330px,
-      30vw
-    );
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 29vw) minmax(326px, 29vw);
 }
-.gLeft,
-.gChat {
+.guideGrid:has(.copySummary) {
+  grid-template-columns: minmax(235px, 23vw) minmax(0, 1fr) minmax(326px, 29vw);
+}
+.gLeft, .gChat {
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.gBar,
-.gBar strong {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
 .gBar {
   justify-content: space-between;
   padding: 14px 18px;
 }
-.gBar strong .lucide,
-.gEditor > small,
-.gCompose > small,
-.gMessage > small {
-  color: #bfabff;
+.gBar strong .lucide, .gEditor > small, .gCompose > small, .gMessage > small {
+  color: var(--accent);
 }
-.gMap,
-.gLog,
-.gEditor {
+.gMap, .gLog, .gEditor {
   overflow: auto;
   min-height: 0;
   flex: 1;
+  overscroll-behavior: contain;
 }
 .gMap {
-  background-color: #101115;
-  border-block: 1px solid var(--border);
+  background-color: var(--bg);
+  border-block: 1px solid var(--line);
+  min-height: 110px;
 }
 .gMap.dots {
-  background-image: radial-gradient(#303039 1px, transparent 1px);
-  background-size: 19px 19px;
+  background-image: radial-gradient(color-mix(in srgb, var(--text) 14%, transparent) .8px, transparent 1px);
+  background-size: 16px 16px;
 }
-.guidePaper {
-  position: relative;
-  margin: auto;
-}
+.guidePaper { position: relative; margin: auto; color: var(--text); }
 .gNode {
   position: absolute;
   width: 210px;
@@ -120,12 +146,12 @@ dialog:has(.phases) #error:not(:empty) {
   justify-content: flex-start;
   gap: 12px;
   text-align: left;
-  border-radius: 12px;
-  box-shadow: 0 4px 12px #0003;
+  border: 1px solid color-mix(in srgb, var(--text) 55%, var(--line));
+  background: var(--panel);
+  border-radius: 10px;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 7%);
 }
-.gNode div {
-  min-width: 0;
-}
+.gNode div { min-width: 0; }
 .gNode strong {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -137,147 +163,124 @@ dialog:has(.phases) #error:not(:empty) {
 .gNode small {
   display: block;
   text-overflow: ellipsis;
+  white-space: nowrap;
   overflow: hidden;
   margin-top: 4px;
 }
-.gNode b {
-  color: var(--accent);
-  font-size: 12px;
-}
-.gNode .avatar {
-  width: 34px;
-  height: 34px;
-}
-.gNode.chosen {
-  box-shadow: 0 0 0 4px #b6a0ff17;
-}
-.gList {
-  padding: 14px;
-}
+.gNode b { color: var(--accent); font-size: 12px; }
+.gNode .avatar { width: 34px; height: 34px; background: none; border: none; }
+.gNode .avatar svg { width: 100%; height: 100%; shape-rendering: crispEdges; }
+.gMap .gNode.chosen { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.gList { padding: 10px; }
 .gList button {
   width: 100%;
   justify-content: start;
   white-space: normal;
+  overflow-wrap: anywhere;
   text-align: left;
-  padding: 12px;
-  margin-bottom: 8px;
+  padding: 10px;
+  margin-bottom: 4px;
   line-height: 1.5;
+  background: transparent;
+  border: 1px solid transparent;
 }
+.gList button.chosen { color: var(--text); background: var(--soft); }
 .gLeft > details {
-  padding: 12px 18px;
-  max-height: 32vh;
+  padding: 10px 18px;
+  max-height: 25dvh;
   overflow: auto;
   margin: 0;
+  border-bottom: 1px solid var(--line);
 }
 .gEditor {
-  background: #1b1c22;
-  border-inline: 1px solid var(--border);
+  background: var(--panel);
+  border-inline: 1px solid var(--line);
   padding: 20px;
 }
-.gEditor > small,
-.gCompose > small {
+.gEditor > small, .gCompose > small {
   display: block;
   font-weight: 600;
   margin-bottom: 12px;
 }
-.gEditor textarea[name="detail"] {
-  min-height: 170px;
-}
-.gEditor .danger {
-  display: flex;
-  margin-top: 18px;
-}
-.gEditor [data-route] {
-  border-bottom: 1px solid var(--border);
-  margin: 12px 0;
-}
-.gEditor [data-route] button {
-  margin-top: 8px;
-}
-.gLog {
-  padding: 0 18px;
-}
-.gLog:empty:before {
-  content: "Select an item to explore its source, ask why it matters or propose a change across documents.";
+.gEditor textarea[name="detail"] { min-height: 145px; }
+.gEditor .danger { display: flex; margin-top: 18px; }
+.gEditor [data-route] { border-bottom: 1px solid var(--line); margin: 12px 0; }
+.gEditor [data-route] button { margin-top: 8px; }
+.gLog { padding: 0 18px; border-top: 1px solid var(--line); }
+.gLog:empty::before {
+  display: block;
+  padding: 16px 0;
+  content: "Ask where this instruction came from, when it applies or how a change would affect other files.";
   color: var(--muted);
   font-size: 13px;
 }
 .gMessage > p {
   padding: 10px 14px;
-  background: #292633;
-  border-radius: 12px 2px 12px 12px;
+  background: var(--soft);
+  border-radius: 10px 2px 10px 10px;
+  white-space: pre-wrap;
   margin: 6px 0 14px;
 }
-.gMessage {
-  margin: 12px 0 24px;
-}
-.gProposal {
-  border: 1px solid #67538f;
+.gMessage { margin: 12px 0 24px; }
+.gProposal, .copySummary {
+  border: 1px solid var(--line);
   padding: 14px;
-  border-radius: 12px;
-  background: #211e2b;
+  border-radius: 9px;
+  background: var(--bg);
   margin: 10px 0;
 }
-.gCompose {
-  padding: 16px;
-  border-top: 1px solid var(--border);
-}
-.gCompose .gBar {
-  padding: 8px 0 0;
-}
+.gProposal > strong, .copySummary > strong { color: var(--accent); }
+.gProposal .pair { margin-top: 12px; }
+.copySummary p { margin: 4px 0 0; }
+.gCompose { padding: 16px; border-top: 1px solid var(--line); }
+.gCompose .gBar { padding: 8px 0 0; }
+.gChat .pair { display: flex; gap: 6px; flex-wrap: wrap; }
 .gCompose textarea {
   margin-top: 10px;
   min-height: 74px;
   max-height: 20vh;
   font-size: 13px;
 }
-.gCompose .pair button {
-  padding: 0 9px;
-  font-size: 12px;
-  min-height: 30px;
-}
-#guideStatus {
-  font-size: 12px;
-  color: var(--accent);
-}
+.gCompose .pair button { padding: 0 9px; font-size: 12px; min-height: 32px; }
+#guideStatus { font-size: 12px; color: var(--accent); }
+.quoteText[hidden] { display: none; }
+.quoteText, .jumpDiff { color: var(--accent); margin: 0 0 10px; }
+.jumpDiff { width: 100%; background: var(--soft); border-color: var(--line); }
 @media (max-width: 970px) {
-  .guideGrid {
-    display: block;
-    overflow: auto;
-  }
-  .gMap {
-    flex: none;
-    height: 42vh;
-  }
-  .gChat {
-    min-height: 430px;
-  }
-  .gLog {
-    overflow: visible;
-  }
-  .phases {
-    gap: 2px;
-    padding: 4px 10px;
-  }
-  .phases button {
-    padding: 0 6px;
-    font-size: 12px;
-  }
-  dialog:has(.phases) form > .actions {
-    padding: 8px;
+  .guideGrid { display: flex; }
+  .guideGrid > div { width: 100%; }
+  .guideGrid:not([data-pane="map"]) .gLeft,
+  .guideGrid:not([data-pane="chat"]) .gChat,
+  .guideGrid:not([data-pane="edit"]) .gEditor { display: none; }
+  .guidePanels {
+    display: flex;
+    justify-content: center;
+    padding: 6px 12px;
     gap: 4px;
+    border-bottom: 1px solid var(--line);
   }
+  .guidePanels button { flex: 1; max-width: 200px; border-color: transparent; }
+  .guidePanels [aria-pressed="true"] { color: var(--accent); background: var(--soft); }
+  .phases { gap: 2px; padding: 0 10px; }
+  .phases :is(button, span) { padding: 0 9px; font-size: 12px; }
+  dialog:has(.phases) form > .actions { padding: 8px; gap: 5px; }
+  dialog:has(.phases) form > .actions button { padding: 0 10px; font-size: 12px; }
+  .gInventory { grid-template-columns: minmax(0,1fr); padding: 18px; }
+  .inventorySide { border: 0; padding: 0; }
 }
-.quoteText[hidden] {
-  display: none;
+@media (max-width: 580px) {
+  .importMeta { padding: 0 14px 6px; gap: 2px; font-size: 11px; }
+  dialog:has(.phases) .heading { padding: 6px 14px 0; }
+  .importMeta span + span::before { margin-right: 2px; }
+  .gEditor { padding: 14px; }
+  .gBar { padding: 10px 14px; }
+  .gCompose { padding: 10px 12px; }
+  .gCompose > small { margin-bottom: 6px; }
+  .gCompose textarea { min-height: 58px; }
+  dialog:has(.phases) form > .actions .spacer { display: none; }
+  dialog:has(.phases) form > .actions button { flex: 1 1 auto; min-height: 38px; }
 }
-.quoteText,
-.jumpDiff {
-  color: var(--accent);
-  margin: 0 0 10px;
-}
-.jumpDiff {
-  width: 100%;
-  background: #292439;
-  border-color: #695989;
+@media (max-height: 520px) {
+  dialog:has(.phases) { overflow-y: auto; }
+  dialog:has(.phases) form { min-height: 600px; }
 }

@@ -1,0 +1,518 @@
+/* Process uses the same map, editing and file-review surfaces as Team. */
+main.processPage {
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.flowTop,
+.flowTools,
+.flowControls,
+.flowReviewBar,
+.flowCommands,
+.flowEditorHeader,
+.flowState {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.flowTop {
+  gap: 16px;
+  max-width: 100%;
+}
+.flowPicker,
+.flowTop strong {
+  display: block;
+  max-width: min(32vw, 340px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flowPicker svg {
+  float: right;
+  margin-left: 14px;
+}
+.flowState {
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+  font-size: 14px;
+}
+.flowState:before {
+  content: "";
+  display: block;
+  border-radius: 50%;
+  background: #18b85c;
+  width: 10px;
+  height: 10px;
+}
+.flowTop strong + .flowState:before {
+  background: var(--accent);
+}
+.flowBody {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  container: flow / inline-size;
+  --flow-shadow: 0 2px 5px #1018310d, 0 9px 22px #1018310e;
+}
+.flowStage {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background:
+    radial-gradient(
+        circle,
+        color-mix(in srgb, var(--accent) 24%, transparent) 0.85px,
+        transparent 1px
+      )
+      0 0 /20px 20px,
+    var(--bg);
+}
+html[data-theme="dark"] .flowStage {
+  background:
+    radial-gradient(circle, #9fbbff66 0.8px, transparent 1px) 0 0/20px 20px,
+    var(--bg);
+}
+.flowStage:active,
+.flowStage.panning .stepCard {
+  cursor: grabbing;
+}
+.flowPaper {
+  margin: auto;
+  position: relative;
+}
+.flowWorld {
+  position: absolute;
+  transform-origin: 0 0;
+}
+.flowWorld > svg {
+  position: absolute;
+  overflow: visible;
+  fill: none;
+  pointer-events: none;
+}
+.flowWorld path {
+  stroke: var(--text);
+  stroke-width: 1.6;
+  pointer-events: stroke;
+}
+.flowWorld path.focused {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.flowWorld text {
+  font-size: 12px;
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 6;
+  paint-order: stroke;
+}
+.flowWorld .stepCard {
+  width: 280px;
+  height: 112px;
+  position: absolute;
+  flex-direction: column;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--text) 80%, var(--line));
+  border-radius: 16px;
+  box-shadow: 0 4px 8px #15203709;
+  background: var(--panel);
+  color: var(--text);
+  cursor: grab;
+  user-select: none;
+}
+.flowWorld .stepCard.current,
+.flowWorld .stepCard:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.stepCard small {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.stepCard strong,
+.stepCard span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.stepCard strong {
+  font-size: 17px;
+  font-weight: 670;
+  letter-spacing: -0.025em;
+}
+.stepCard span {
+  font-size: 14px;
+  color: var(--muted);
+}
+.flowWorld .stepPlus {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  background: var(--panel);
+  border: 1px solid var(--text);
+  color: var(--text);
+  border-radius: 50%;
+  font-size: 19px;
+}
+.flowWorld .stepPlus:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--soft);
+}
+.flowControls,
+.flowTools,
+.flowReviewBar,
+.flowSide {
+  position: absolute;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: var(--flow-shadow);
+  padding: 6px;
+  gap: 3px;
+}
+.flowTools {
+  top: 26px;
+  left: 24px;
+  flex-direction: column;
+}
+.flowCommands {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  gap: 6px;
+}
+.flowCommands button {
+  background: var(--panel);
+}
+.flowControls {
+  bottom: 22px;
+  left: 24px;
+}
+.flowTools button,
+.flowControls button {
+  border-color: transparent;
+  background: transparent;
+  height: 36px;
+  min-height: 36px;
+  min-width: 36px;
+  padding: 0 8px;
+}
+.flowTools button[aria-pressed="true"],
+.flowControls button:hover,
+.flowTools button:hover {
+  background: var(--soft);
+  color: var(--accent);
+}
+.flowReviewBar {
+  bottom: 22px;
+  left: max(50%, 460px);
+  transform: translateX(-50%);
+  gap: 10px;
+  padding: 7px 10px;
+  white-space: nowrap;
+  font-size: 13px;
+  max-width: calc(100% - 20px);
+}
+.flowReviewBar[hidden],
+.flowSide[hidden] {
+  display: none;
+}
+.flowSide {
+  width: 362px;
+  padding: 0;
+  max-height: calc(100% - 155px);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  box-shadow:
+    0 3px 9px #0d193412,
+    0 13px 36px #0d193419;
+}
+.flowSide:before {
+  content: "";
+  position: absolute;
+  top: var(--tip);
+  width: 16px;
+  height: 16px;
+  background: var(--raised);
+  border: solid var(--line);
+  border-width: 0 0 1px 1px;
+  transform: translateY(-50%) rotate(45deg);
+  left: -9px;
+}
+.flowSide[data-side="left"]:before {
+  left: auto;
+  right: -9px;
+  transform: translateY(-50%) rotate(225deg);
+}
+.flowEditorHeader {
+  margin: 0 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.flowEditorHeader > svg {
+  color: var(--accent);
+}
+.flowEditorHeader button,
+.stepInstructions button,
+.route button {
+  min-height: 30px;
+  min-width: 28px;
+  padding: 4px;
+}
+.flowFields {
+  padding: 12px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.flowFields label {
+  display: block;
+  font-size: 13px;
+  margin: 0 0 9px;
+  min-width: 0;
+}
+.flowFields > label {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.flowFields :is(input, select, textarea) {
+  min-width: 0;
+  width: 100%;
+  margin: 4px 0 0;
+  padding: 7px 9px;
+  border-radius: 7px;
+  font-size: 13px;
+  background: var(--panel);
+}
+.flowFields > label input {
+  margin: 0;
+}
+.flowFields h3 {
+  font-size: 13px;
+  margin: 10px 0 7px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.stepInstructions {
+  position: relative;
+  padding-top: 4px;
+}
+.stepInstructions textarea {
+  display: block;
+  min-height: 64px;
+  resize: vertical;
+  line-height: 1.5;
+  margin-top: 8px;
+}
+.stepInstructions textarea.expanded {
+  height: clamp(180px, 34dvh, 420px);
+}
+.stepInstructions button {
+  position: absolute;
+  top: -3px;
+  right: 0;
+}
+.flowSide .route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) 28px;
+  gap: 6px;
+  align-items: center;
+}
+.flowSide .route button {
+  margin-top: 12px;
+}
+.flowSide .actions {
+  margin: 4px 0 0;
+  padding: 8px 0 0;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.flowSide .actions button {
+  font-size: 12px;
+  padding: 0 9px;
+  flex: 1;
+}
+.flowBody :focus-visible,
+.auditFrame :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@container flow (max-width:950px) {
+  .flowReviewBar {
+    left: auto;
+    right: 14px;
+    transform: none;
+  }
+  .flowReviewBar:has([data-act="page:Changes"]) span {
+    display: none;
+  }
+}
+@container flow (max-width:789px) {
+  .flowSide {
+    left: 8px;
+    right: 8px;
+    bottom: 77px;
+    width: auto;
+    max-height: min(54%, 500px);
+  }
+  .flowSide:before {
+    display: none;
+  }
+  .flowReviewBar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    bottom: 10px;
+    gap: 6px;
+  }
+  .flowTools {
+    left: 9px;
+    top: 65px;
+  }
+  .flowControls {
+    left: 10px;
+    bottom: 12px;
+  }
+  .flowControls {
+    top: 65px;
+    bottom: auto;
+    left: auto;
+    right: 10px;
+  }
+  .flowCommands {
+    left: 8px;
+    right: 8px;
+    overflow: auto;
+    gap: 4px;
+  }
+  .flowCommands button {
+    flex: 1;
+    font-size: 12px;
+    padding: 0 7px;
+    min-height: 36px;
+  }
+  .flowWorld .stepPlus {
+    scale: 1.18;
+  }
+  .flowStage {
+    scroll-padding-top: 126px;
+  }
+}
+@container flow (max-width:490px) {
+  .flowPaper {
+    margin-top: 55px;
+  }
+  .flowReviewBar .flowDraftStatus {
+    max-width: 80px;
+    white-space: normal;
+    font-size: 11px;
+  }
+  .flowReviewBar button {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .flowTools {
+    top: 65px;
+    left: 7px;
+    flex-direction: row;
+  }
+  .flowTools,
+  .flowControls {
+    padding: 4px;
+    gap: 1px;
+  }
+  .flowTools button,
+  .flowControls button {
+    min-width: 32px;
+    padding: 0 4px;
+  }
+  .flowCommands [data-act="flowBuild"] {
+    font-size: 0;
+    gap: 0;
+  }
+  .flowReviewBar {
+    max-width: calc(100% - 12px);
+  }
+  .flowReviewBar:has([data-act="flowNotes"]) .flowDraftStatus {
+    display: none;
+  }
+  .flowReviewBar:has([data-act="page:Changes"]) {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: calc(100% - 16px);
+  }
+}
+@media (max-width: 680px) {
+  .flowState {
+    display: none;
+  }
+  .flowTop {
+    gap: 5px;
+  }
+  .flowTop button {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+  .flowPicker {
+    max-width: 30vw;
+  }
+  .flowPicker svg {
+    margin-left: 4px;
+  }
+}
+
+.flowWorld path.flowTrace {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+@container flow (max-width:789px) {
+  .flowPaper {
+    margin-top: 55px;
+  }
+  .flowStage:has(.current) {
+    padding-bottom: 65dvh;
+  }
+}
+@container flow (min-width:790px) and (max-width:1075px) {
+  .flowStage:has(.current) .flowPaper {
+    margin-left: max(74px, calc(100% - 752px));
+  }
+}
+
+@container flow (max-width:789px) {
+  .flowStage:has(.current) {
+    mask-image: linear-gradient(to bottom, transparent 105px, black 124px);
+  }
+  .flowReviewBar:has([data-act="flowUndoChart"]) .flowDraftStatus {
+    display: none;
+  }
+}
