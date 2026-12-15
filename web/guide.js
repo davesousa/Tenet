@@ -97,9 +97,8 @@ function actionChip(key, label, ic = "", cls = "") {
     "</button>"
   );
 }
-function guideMap() {
-  const { step, at } = wizard,
-    nodes = currentItems();
+function guideMap(nodes = currentItems(), at = wizard.at, original = false) {
+  const { step } = wizard;
   if (step > 2)
     return (
       nodes
@@ -218,12 +217,15 @@ function guideMap() {
             team
               ? n.parent
                 ? "Reports to " + nodes.find((t) => t.id === n.parent)?.name
-                : "Root · Active chat"
-              : n.owner +
-                  " · " +
+                : original
+                  ? "No manager listed"
+                  : "Root · Active chat"
+              : (n.owner ? n.owner + " · " : "") +
                   (n.routes.length
                     ? "→ " + n.routes.map((r) => r.to).join(", ")
-                    : "Finish"),
+                    : original
+                      ? "No next step listed"
+                      : "Finish"),
           ) +
           "</small></div></button>",
       )
@@ -244,13 +246,17 @@ function guideEditor() {
     );
   if (step === 4)
     return at
-      ? (wizard.include.includes(n)
-          ? "<p>Included in guide context</p>"
-          : actionChip(
-              "include:" + wizard.scan.docs.findIndex((d) => d.file === n),
-              "Include in next question",
-              "plus",
-            )) + '<pre id="sourceBody">Loading reference…</pre>'
+      ? (wizard.edits?.[n] != null
+          ? "<p>Revised reference · Draft</p>"
+          : "<p>Unchanged reference</p>") +
+          (wizard.include.includes(n)
+            ? "<p>Included in guide context</p>"
+            : actionChip(
+                "include:" + wizard.scan.docs.findIndex((d) => d.file === n),
+                "Include in next question",
+                "plus",
+              )) +
+          '<pre id="sourceBody">Loading reference…</pre>'
       : field("prd", "Product brief · Markdown", p.prd, "area", 'class="tall"');
   if (!n) return "<p>Add a scoped rule or ask the guide for suggestions.</p>";
   if (step === 3)

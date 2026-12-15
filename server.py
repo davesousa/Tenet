@@ -593,7 +593,9 @@ def api(b):
             b,
             atomic,
             lambda: (
-                onboard.guide(b, root, ask, render, diffs)
+                onboard.original_view(b, root, ask)
+                if b.get("mapOriginal")
+                else onboard.guide(b, root, ask, render, diffs)
                 if b.get("guide")
                 else onboard.prepare(b, root, ask, starter)
             ),
@@ -612,6 +614,8 @@ def api(b):
         }
     if action == "inspect":
         return workflow.inspect(b["path"], ROOT)
+    if action == "originalView":
+        return onboard.original_view(b, ROOT)
     if action == "readSource":
         src, files, docs, *_ = workflow.sources(b, ROOT)
         return {"body": docs[b["file"]]}

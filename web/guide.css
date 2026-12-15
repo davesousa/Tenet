@@ -284,3 +284,30 @@ dialog:has(.phases) :is(#error, #importStatus):not(:empty) {
   dialog:has(.phases) { overflow-y: auto; }
   dialog:has(.phases) form { min-height: 600px; }
 }
+
+.comparisonBar, .comparisonBar [role=group] { display:flex; align-items:center; gap: 4px; }
+.comparisonBar { padding: 8px 20px; gap:14px; border-bottom:1px solid var(--line); color:var(--muted); font-size:12px; }
+.comparisonBar [role=group] { padding:3px; border:1px solid var(--line); border-radius:9px; }
+.comparisonBar button { min-height:30px; border-color:transparent; }
+dialog .comparisonBar button[aria-pressed=true] { color:white; background:var(--action); }
+.readingOriginal :is(.guidePanels,.guideGrid,[data-guide=undo]),.readingOriginal > .actions .primary { display:none; }
+.originalView { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0,1fr); }
+.originalView .gLeft { border-right:1px solid var(--line); }
+.originalView p,.mapError:not(:empty) { padding:0 18px 12px; margin:0; font-size:13px; color:var(--muted); }
+.mapError:not(:empty) { color:var(--warn); }
+.mapOffer { padding:14px 0; max-height:40%; overflow:auto; }
+.mapOffer button { margin:0 18px; }
+.sourceReader { display:flex; flex-direction:column; min-height:0; padding:16px 22px; }
+.sourceReader label { flex:none; }
+.sourceReader select { width:100%; }
+.sourceReader pre { flex:1; min-height:0; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--wash); padding:18px; font:14px/1.65 Consolas,monospace; }
+.sourceReader mark { background:var(--soft); color:var(--accent); font-weight:bold; }
+@media(max-width:800px) {
+  .originalView {grid-template-columns:100%;grid-template-rows:46% 54%;overflow:auto;}
+  .comparisonBar {padding:6px 10px;gap:8px;}
+  .comparisonBar button {padding:0 8px;}
+  .sourceReader {padding:6px 12px;}
+  .originalView .gBar {padding:6px 12px;}
+  .originalView .gMap {min-height:0;}
+}
+dialog .comparisonBar button { transition: none; }

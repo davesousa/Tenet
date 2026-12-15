@@ -53,7 +53,24 @@ FLOW = array(
 )
 FINDINGS = array(obj(kind=TEXT, source=TEXT, problem=TEXT, fix=TEXT))
 AUDIT = obj(summary=TEXT, findings=FINDINGS, flow=FLOW)
+SOURCE_MAP = obj(
+    flow=array(
+        obj(
+            title=TEXT,
+            owner=TEXT,
+            file=TEXT,
+            quote=TEXT,
+            routes=array(obj(to={"type": "integer"}, when=TEXT)),
+        )
+    ),
+    team=array(obj(name=TEXT, parent=TEXT, file=TEXT, quote=TEXT)),
+    rules=array(obj(file=TEXT, quote=TEXT)),
+)
+SOURCE_PROMPT = """
+Separately extract the ORIGINAL workflow, team and rules as documented in active files, before any optimization. Preserve redundant tasks, conditions, gaps and ambiguity. Do not copy from the proposal. For each entry give its exact file path and a short unique verbatim contiguous quote from that file. Use empty arrays when undocumented. Never infer missing roles, owners or connections. Leave owner and parent empty if unknown. Original routes use 1-based targets within original.flow. Team parents use exact names. Keep each list below 100 items.
+"""
 IMPORT = obj(
+    original=SOURCE_MAP,
     summary=TEXT,
     findings=FINDINGS,
     flow=FLOW,
@@ -172,6 +189,7 @@ domain references and applicable gates. If delegation is forbidden use a single 
 Use one line under 240 characters for each rule field. Do not include ']' in scope or spaced
 em dashes in text. Keep specialist reference docs at their stated paths. Archived files are not
 active requirements. Do not launch work. Keep the result concise.\n"""
+        prompt += SOURCE_PROMPT
     data = json.dumps(docs, ensure_ascii=False)
     if len(data) > 155000:
         raise ValueError(
@@ -202,9 +220,7 @@ def inventory(raw, root):
         or src in root.parents
         or root in src.parents
     ):
-        raise ValueError(
-            "Choose a project folder outside the Tenet storage directory."
-        )
+        raise ValueError("Choose a project folder outside the Tenet storage directory.")
     files = []
     docs = {}
     skipped = []

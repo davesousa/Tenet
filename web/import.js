@@ -227,6 +227,7 @@ function importStep(i) {
   modal(
     "Import  ·  " + w.name,
     head +
+      (i ? comparisonBar(w) : "") +
       (i
         ? guidePage()
         : '<div class="gInventory">' + inventoryPage() + "</div>") +
@@ -238,6 +239,7 @@ function importStep(i) {
         : "Audit and draft with Codex",
     async () => {
       if (i === 0) return prepare(true);
+      if (dialog.querySelector(".originalView")) return;
 
       if (i === 5) {
         if (w.proposal)
@@ -303,7 +305,10 @@ function importStep(i) {
       if (e.target.name === "feedback") w.feedback = e.target.value;
       saveWizard();
     };
-  } else wireGuide(form);
+  } else {
+    wireGuide(form);
+    wireComparison(form, w);
+  }
   async function prepare(ai) {
     if (!form.reportValidity()) return;
     if (
@@ -389,6 +394,9 @@ function importStep(i) {
 function resetAnalysis(w, result) {
   guidePane = "map";
   for (const k of [
+    "original",
+    "manual",
+    "mapJob",
     "inventoryBackup",
     "failed",
     "applied",
@@ -630,5 +638,184 @@ function bindFolderPicker() {
         options.append(button);
       }
     });
+  }
+}
+
+function comparisonBar(w) {
+  const manual = w.manual ?? w.summary?.startsWith("Manual draft");
+  return `<div class="comparisonBar"><div role="group" aria-label="Compare with source">
+  <button type="button" data-version="draft" aria-pressed="true">${manual ? "Draft" : "Optimized"}</button>
+  <button type="button" data-version="original" aria-pressed="false">Original</button></div>
+  <span role="status">${manual ? "Starter draft with your edits" : w.step === 5 ? "Preview of the new copy" : "Proposed version with your edits"}</span></div>`;
+}
+
+function wireComparison(form, w) {
+  const bar = form.querySelector(".comparisonBar"),
+    note = bar.querySelector("span"),
+    draftNote = note.textContent;
+  const actions = form.querySelector(":scope > .actions");
+  const submit = actions.querySelector(".primary"),
+    label = submit.textContent;
+  const draft = bar.querySelector("[data-version=draft]"),
+    original = bar.querySelector("[data-version=original]");
+  const step = w.step,
+    key = guideKeys[step];
+  let view,
+    at = 0;
+  function mode(show) {
+    form.classList.toggle("readingOriginal", show);
+    draft.setAttribute("aria-pressed", String(!show));
+    original.setAttribute("aria-pressed", String(show));
+    note.textContent = show ? "Read only · Source folder" : draftNote;
+    submit.disabled = show;
+    submit.textContent = show ? "Viewing original" : label;
+    form.querySelector(".guideGrid").inert = show;
+  }
+  draft.onclick = () => {
+    if (!view) return;
+    view.remove();
+    view = null;
+    mode(false);
+  };
+  original.onclick = async () => {
+    if (view || w.guideJob) return;
+    mode(true);
+    view = document.createElement("section");
+    view.className = "originalView";
+    bar.after(view);
+    const target = view;
+    target.textContent = "Checking original files…";
+    try {
+      // Older drafts predate the comparison map. Verify the inventory before showing any map.
+      const local = await api("originalView", importRequest());
+      if (view !== target || !target.isConnected) return;
+      w.original = { ...w.original, ...local };
+      renderOriginal();
+    } catch (e) {
+      target.textContent = e.message;
+    }
+  };
+  function renderOriginal(launch = false) {
+    const data = w.original?.[key],
+      rows = data?.nodes || [];
+    const nodes = rows.map((n, j) => ({
+      ...n,
+      id: n.name,
+      color: j % 7,
+      text: n.quote,
+    }));
+    if (at >= nodes.length) at = 0;
+    const files = w.scan.docs.map((d) => d.file);
+    const preferred =
+      step > 3
+        ? currentItems()[w.at]
+        : ["", "docs/PROCESS.md", "docs/TEAM.md", "docs/RULES.md"][step];
+    const match = files.find(
+      (f) => f.toLowerCase() === preferred?.toLowerCase(),
+    );
+    const fallback =
+      files.find(
+        (f) => f.toLowerCase() === preferred?.split("/").pop().toLowerCase(),
+      ) ||
+      files.find((f) => f.toLowerCase() === "agents.md") ||
+      files.find((f) => w.modes[f] === "rewrite") ||
+      files[0];
+    const file = nodes[at]?.file || match || fallback;
+    const map = nodes.length > 0;
+    const pane = view;
+    pane.innerHTML = `<div class="gLeft">
+      <div class="gBar"><strong>Original ${esc(phases[step])}</strong></div>
+      ${
+        map
+          ? `<p>${esc(data.method)} · ${nodes.length} items. Select one to see the source passage.${data.method === "AI reconstruction" ? " Verify the inferred connections against the text." : ""}</p>`
+          : `<p>${!match ? "No matching " + esc(preferred) + " in the source. Browse the files below." : key ? "No structured map found. Read the original text below." : "Select a file to read its original text."}</p>`
+      }
+      <div class="gMap ${map && step < 3 ? "dots" : "gList"}">${map ? guideMap(nodes, at, true) : files.map((f, j) => `<button type="button" data-file="${j}">${esc(f)}</button>`).join("")}</div>
+      ${w.mapJob ? workBubble("Mapping original instructions…") : key && !map && files.length ? `<div class="mapOffer"><p>AI can reconstruct the documented process, roles and rules from files selected for analysis. This sends those texts to Codex and leaves the draft unchanged.</p><button type="button" id="mapSources">Map original with AI</button></div>` : ""}
+      <div class="mapError" role="alert"></div>
+      </div><div class="sourceReader"><label>Original file<select aria-label="Original file">${files.map((f, j) => `<option value="${j}">${esc(f)} · ${esc(w.modes[f])}</option>`).join("")}</select></label><pre></pre></div>`;
+    const picker = pane.querySelector("select"),
+      body = pane.querySelector("pre"),
+      error = pane.querySelector(".mapError");
+    let request = 0;
+    async function read(f, quote) {
+      const id = ++request;
+      picker.value = String(files.indexOf(f));
+      pane
+        .querySelectorAll("[data-file]")
+        .forEach((b) =>
+          b.classList.toggle("chosen", files[b.dataset.file] === f),
+        );
+      body.textContent = f ? "Loading source…" : "No original Markdown files.";
+      if (!f) return;
+      try {
+        const { body: text } = await api("readSource", {
+          ...importRequest(),
+          file: f,
+        });
+        if (request !== id || !body.isConnected) return;
+        const start = quote ? text.indexOf(quote) : -1;
+        if (start < 0) {
+          body.textContent = text;
+          body.scrollTop = 0;
+        } else {
+          const mark = document.createElement("mark");
+          mark.textContent = quote;
+          body.replaceChildren(
+            text.slice(0, start),
+            mark,
+            text.slice(start + quote.length),
+          );
+          mark.scrollIntoView({ block: "center", inline: "nearest" });
+        }
+      } catch (e) {
+        if (request === id) body.textContent = e.message;
+      }
+    }
+    picker.onchange = () => {
+      pane.querySelector(".gMap .chosen")?.classList.remove("chosen");
+      read(files[picker.value]);
+    };
+    pane
+      .querySelectorAll("[data-file]")
+      .forEach((b) => (b.onclick = () => read(files[b.dataset.file])));
+    pane.querySelectorAll("[data-guide]").forEach((b) => {
+      const index = +b.dataset.guide.split(":")[1];
+      delete b.dataset.guide;
+      b.onclick = () => {
+        at = index;
+        pane.querySelector(".gMap .chosen")?.classList.remove("chosen");
+        b.classList.add("chosen");
+        read(nodes[at].file, nodes[at].quote);
+      };
+    });
+    pane
+      .querySelector(".gMap .chosen")
+      ?.scrollIntoView({ block: "nearest", inline: "center" });
+    read(file, nodes[at]?.quote);
+    const generate = pane.querySelector("#mapSources");
+    if (generate)
+      generate.onclick = () => {
+        w.mapJob = crypto.randomUUID();
+        saveWizard();
+        renderOriginal(true);
+      };
+    if (w.mapJob)
+      trackJob(
+        pane,
+        { ...importRequest(), job: w.mapJob, mapOriginal: true },
+        launch ? "startImport" : "",
+        (result) => {
+          delete w.mapJob;
+          if (result.state === "ready")
+            w.original = { ...w.original, ...result.result };
+          saveWizard();
+          renderOriginal();
+          if (result.state !== "ready" || !w.original?.[key])
+            pane.querySelector(".mapError").textContent =
+              result.message ||
+              "No verifiable map for this section. Use the original files.";
+        },
+      );
   }
 }

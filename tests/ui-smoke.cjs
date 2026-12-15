@@ -16,6 +16,11 @@ async function run() {
   fs.mkdirSync(source);
   const original = path.join(source, "README.md");
   fs.writeFileSync(original, "# Storefront\n");
+  fs.mkdirSync(path.join(source, "docs"));
+  fs.writeFileSync(
+    path.join(source, "docs", "PROCESS.md"),
+    "# Process\n\n1. Original intake\n2. Original approval\n",
+  );
   const server = spawn(
     process.env.PYTHON || "python",
     [
@@ -292,8 +297,56 @@ http.serve_forever()
     await page.fill("dialog [name=path]", source);
     await submit();
     await action("manual");
+    const toggle = (v) => page.locator('[data-version="' + v + '"]').click();
+    await page.waitForSelector("[data-version=draft][aria-pressed=true]");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.fill(".gEditor [name=title]", "Edited proposed step");
+    await page.fill("#question", "Preserve this question");
+    await toggle("original");
+    await page.locator(".originalView .gNode").nth(1).click();
+    await page
+      .locator(".sourceReader mark")
+      .filter({ hasText: "Original approval" })
+      .waitFor();
+    assert.equal(await page.locator(".guideGrid").isVisible(), false);
+    await toggle("draft");
+    assert.equal(
+      await page.inputValue(".gEditor [name=title]"),
+      "Edited proposed step",
+    );
+    assert.equal(await page.inputValue("#question"), "Preserve this question");
+    await page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem("agentswarm-import-v1"));
+      delete saved.original;
+      delete saved.manual;
+      saved.summary = "Existing AI audit";
+      localStorage.setItem("agentswarm-import-v1", JSON.stringify(saved));
+    });
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Optimized", exact: true })
+      .waitFor();
+    await toggle("original");
+    await page.locator(".sourceReader mark").waitFor();
+    await toggle("draft");
+    assert.equal(
+      await page.inputValue(".gEditor [name=title]"),
+      "Edited proposed step",
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
     for (const next of ["Team", "Rules", "Documents", "Review"]) {
       await page.getByRole("button", { name: "Continue to " + next }).click();
+      await page.waitForSelector("[data-version=draft][aria-pressed=true]");
+      await toggle("original");
+      await page
+        .locator(".sourceReader pre")
+        .filter({ hasText: /Storefront|Original intake/ })
+        .waitFor();
+      assert.equal(
+        await page.locator(".actions > .primary").last().isVisible(),
+        false,
+      );
+      await toggle("draft");
     }
     await page.getByRole("button", { name: "Create working copy" }).click();
     await closed();

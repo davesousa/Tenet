@@ -115,6 +115,13 @@ The native picker uses Python Tk on the desktop running Tenet. Some browsers hid
 
 ## Full-screen onboarding guide
 
+Inventory lists files from the original folder. The remaining steps open on **Optimized** after an AI audit, or **Draft** for manual setup. This is the proposed working copy with your edits. A retained reference can be unchanged.
+
+Choose **Original** to inspect the source without editing. Select a step, role or rule to highlight its passage. A map labelled **AI reconstruction** interprets the selected documents. Check the highlighted quotes and verify connections against the original text. The original file menu also includes archived documents. If there is no matching file, the reader identifies the source it opened instead.
+
+Older drafts can use **Map original with AI** when a structured map is unavailable. This sends the files selected for analysis to Codex and leaves your edits alone. Return to the draft to edit or create the copy. A changed source folder requires a new scan.
+
+
 Select a process or team node, rule, document or audit finding. The middle panel edits the draft. Highlight a passage and choose **Ask about selection**, or use **Explain & trace**. **Remove everywhere** prepares a question you can refine before sending. Ask for a recommendation, review the proposed file diffs, then revise, discard or apply them together. **Undo AI edits** restores the last application until you edit the draft again. Manual removal affects only the selected item and its links.
 
 After a recommendation, choose Prepare recommended changes to request a proposal. Look for the pending reply in chat. Apply to draft shows affected files and highlights added and updated nodes. Removed items appear in the summary. Renames can appear as a removal and an addition.

@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-import server, workflow
+import server, workflow, onboard
 
 
 class WorkflowTests(unittest.TestCase):
@@ -32,6 +32,54 @@ class WorkflowTests(unittest.TestCase):
         return server.api(
             dict(action="import", p=self.p, preview=self.preview, **self.params)
         )
+
+    def test_original_outline_uses_source_not_draft(self):
+        original = server.render(self.p)
+        original["docs/PROCESS.md"] = workflow.process_text(self.p["flow"])
+        original["docs/RULES.md"] = "# Rules\n\n- [Launch] Review once. — Owner request"
+        result = onboard.source_outline(original)
+        self.assertEqual(
+            result["flow"]["nodes"][0]["routes"], self.p["flow"][0]["routes"]
+        )
+        self.assertEqual(result["team"]["nodes"][0]["name"], self.p["team"][0]["name"])
+        self.assertEqual(
+            result["rules"]["nodes"][0]["quote"],
+            "- [Launch] Review once. — Owner request",
+        )
+        for section in result.values():
+            for n in section["nodes"]:
+                self.assertIn(n["quote"], original[n["file"]])
+
+    def test_unverified_source_edges_and_quotes_are_rejected(self):
+        files = {"AGENTS.md": "Confirm and ship."}
+        n = dict(
+            file="AGENTS.md",
+            quote="Confirm and ship.",
+            title="Ship",
+            owner="",
+            routes=[],
+        )
+        for invalid in (
+            dict(n, file="elsewhere.md"),
+            dict(n, quote="Deploy"),
+            dict(n, routes=[{"to": 3, "when": "ok"}]),
+        ):
+            self.assertNotIn("flow", onboard.source_outline(files, {"flow": [invalid]}))
+        result = onboard.source_outline(files, {"flow": [n]})
+        self.assertEqual(result["flow"]["method"], "AI reconstruction")
+
+    def test_original_view_revalidates_source_and_respects_selection(self):
+        def model(prompt, schema):
+            self.assertIn("No delegation.", prompt)
+            self.assertNotIn("Test app", prompt)
+            self.assertNotIn("Requires mandatory review", prompt)
+            return '{"rules":[{"file":"AGENTS.md","quote":"No delegation."}]}'
+
+        result = onboard.original_view(self.params, server.ROOT, model)
+        self.assertEqual(result["rules"]["nodes"][0]["quote"], "No delegation.")
+        (self.src / "README.md").write_text("changed")
+        with self.assertRaisesRegex(ValueError, "Source changed"):
+            server.api(dict(action="originalView", **self.params))
 
     def test_import_preserves_bytes_and_excludes_archived_instructions(self):
         result = self.finish()
