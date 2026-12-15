@@ -405,7 +405,7 @@ dialog .heading {
 dialog .heading h2 {
   font-weight: 640;
 }
-dialog:has(#copytext, .change, .diff, .tall),
+dialog:has(#copytext, .change, .diff, .tall):not(:has(.auditFrame, .phases)),
 dialog:has(form > article > .prose) {
   width: min(780px, 94vw);
 }

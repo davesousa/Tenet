@@ -266,12 +266,10 @@ function showReview(r, request, turn, persist, audit) {
       esc(file) +
       (actionable ? " · Line " + line + " · Proposed only" : "") +
       "</small>" +
-      (audit
-        ? '<p class="warn">Saving this file creates a new revision. Other audit selections stay in the old report and will need a fresh audit before saving.</p>'
-        : "") +
+      (audit ? '<p id="auditEffect"></p>' : "") +
       markdown(r.answer) +
       (actionable
-        ? `<div class="reviewBox"><h3>Recommended · ${names[choice]}</h3><div class="options">${Object.entries(
+        ? `<div class="reviewBox"><h3>AI recommendation · ${names[recommendation]}</h3><div class="options">${Object.entries(
             names,
           )
             .map(([k, v]) => btn("pick:" + k, v))
@@ -291,6 +289,7 @@ function showReview(r, request, turn, persist, audit) {
     async () => {
       const revision = proposed();
       if (revision === source && !(file in s.pending)) {
+        if (audit) return audit.keep();
         dialog.close();
         return toast("Kept current wording");
       }
@@ -355,6 +354,14 @@ function showReview(r, request, turn, persist, audit) {
           esc(revision) +
           "</pre></details>"
         : "");
+    if (audit) {
+      const note = form.querySelector("#auditEffect");
+      note.className = choice === "keep" && !pending ? "" : "warn";
+      note.textContent =
+        choice === "keep" && !pending
+          ? "Keep current wording resolves this finding without changing files. Your other selections stay in the audit."
+          : "Saving this file creates a new revision. Other selections stay in the old report and need a fresh audit before saving.";
+    }
     const approve = form.querySelector("button.primary");
     approve.textContent = pending
       ? "Approve entire file"
@@ -366,7 +373,9 @@ function showReview(r, request, turn, persist, audit) {
     approve.disabled =
       !!feedback.value.trim() ||
       (choice === "edit" &&
-        (!replacement.value.trim() || replacement.value.trim().includes("\n")));
+        (!replacement.value.trim() ||
+          replacement.value.trim().includes("\n") ||
+          (!pending && revision === source)));
   }
   if (actionable) {
     form.querySelectorAll(".options button").forEach(

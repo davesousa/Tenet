@@ -59,6 +59,8 @@ New projects and new import drafts limit milestone introductions to onboarding a
 
 For a finding that needs a decision, read the question under **Your input needed**. Choose **Answer in chat**, type your answer or select a suggested reply, then press **Send**. Each finding has its own conversation, separate from project chat. The assistant can propose a supported single-line edit for review or walk you through a change in the relevant editor. Saving a file makes the previous report read-only. Choose **Back to finding** to return, or **Leave for later** to keep the item open without changing files. Running another audit checks the evidence again.
 
+Choose **Keep current wording** to resolve a finding without editing a project file. Tenet records the decision in this browser for the current audit and removes only that finding from the selection. Follow the prompt to the next open finding or review the remaining edits. **Reopen finding** lets you reconsider. **Leave for later** keeps the decision open. If a file has unreviewed changes on disk, approving the entire file is a separate action.
+
 Reports, selections and the open finding are stored per project in this browser. Reopen Audit rules to continue. New audit keeps earlier reports available in the date and focus menu. The summary lists included and excluded documents and offers Delete saved report. Older project revisions are read-only. Clearing browser data removes this history.
 
 ## Where things live

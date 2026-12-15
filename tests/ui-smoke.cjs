@@ -125,6 +125,8 @@ http.serve_forever()
     const decision = "Should QA own release tests or all tests?";
     const auditAction = (key) =>
       page.locator('[data-audit="' + key + '"]').click();
+    const originalRule = await page.evaluate(() => s.p.rules[0]);
+    const originalText = await page.evaluate(() => s.docs["docs/RULES.md"]);
     let received;
     await page.route("**/api", async (route) => {
       const req = route.request().postDataJSON();
@@ -145,6 +147,19 @@ http.serve_forever()
                   action: "discuss",
                   question: decision,
                 },
+                {
+                  title: "Narrow release rule",
+                  kind: "Scope",
+                  source: "docs/RULES.md",
+                  fix: "Limit the review.",
+                  action: "edit",
+                  rule: 1,
+                  before: originalRule,
+                  replacement: {
+                    ...originalRule,
+                    text: "Review releases once.",
+                  },
+                },
               ],
             },
           },
@@ -158,7 +173,9 @@ http.serve_forever()
               rev: req.rev,
               answer: "Open Process and select the release step.",
               question: "Who handles a failed check?",
-              recommendation: "advice",
+              recommendation: req.history.length ? "keep" : "advice",
+              file: "docs/RULES.md",
+              line: 3,
             },
           },
         });
@@ -178,6 +195,7 @@ http.serve_forever()
     assert.equal(received.question, "Release only");
     await page.click("#backToAudit");
     await auditAction("later");
+    await auditAction("toggle");
     await page.reload();
     await action("page:Rules");
     await action("audit");
@@ -186,8 +204,48 @@ http.serve_forever()
     await page
       .getByText("Who handles a failed check?", { exact: true })
       .waitFor();
+    await page.fill(".conversation textarea", "Keep the existing wording");
+    await action("sendAI");
+    await action("reviewChat");
+    await title("Review AI proposal");
+    await submit();
+    await page
+      .locator(".auditNotice.success")
+      .getByText("Resolved · Kept current wording")
+      .waitFor();
+    assert.match(
+      await page.innerText(".auditCounts"),
+      /0 need follow-up.*1 resolved/,
+    );
+    assert.equal(await page.locator("[data-audit=later]").count(), 0);
+    await page.reload();
+    await action("page:Changes");
+    await action("audit");
+    await page.locator(".auditNotice.success").waitFor();
+    await page.locator(".auditFoot [data-audit=review]").click();
+    await page.locator(".auditDiff").waitFor();
+    assert.equal(
+      await page.locator("dialog").evaluate((el) => el.clientWidth),
+      1440,
+    );
+    assert.ok(
+      (await page
+        .locator(".auditCompare .auditRule")
+        .first()
+        .evaluate((el) => el.clientWidth)) > 300,
+    );
+    assert.match(
+      await page.innerText(".auditDetail"),
+      /Resolved · Kept current wording/,
+    );
+    assert.equal(
+      await page.evaluate(() => s.docs["docs/RULES.md"]),
+      originalText,
+    );
+    await auditAction("back");
+    await auditAction("reopen");
+    await auditAction("keep");
     await page.unroute("**/api");
-    await page.click("#backToAudit");
     await auditAction("close");
     await action("ask");
     assert.equal(

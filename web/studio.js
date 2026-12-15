@@ -783,7 +783,12 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
             : "Your input needed") +
       "</strong><p>" +
       esc(
-        last?.followup || (last ? last.answer.slice(0, 210) : questionFor(t)),
+        last?.review
+          ? "Open the proposal to compare the wording, make an edit or keep the current text."
+          : last?.followup ||
+              (last
+                ? "Open the discussion to read the reply and decide what to do next."
+                : questionFor(t)),
       ) +
       "</p>" +
       button(
@@ -791,7 +796,9 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
         thread?.job
           ? "Check AI reply"
           : last
-            ? "Continue with AI"
+            ? last.review
+              ? "Review AI proposal"
+              : "Continue with AI"
             : "Answer in chat",
         "sparkles",
         "primary",
@@ -811,7 +818,68 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
         : "")
     );
   }
-  const count = items.filter(editable).length;
+  const kept = (i) => report.kept?.[i];
+  const resolved = (i) =>
+    kept(i) ||
+    report.applied?.includes(i) ||
+    report.chats?.[i]?.history.at(-1)?.savedVersion;
+  const count = items.filter((t, i) => !resolved(i) && editable(t)).length;
+  const done = items.filter((t, i) => resolved(i)).length;
+  const follow = items.length - count - done;
+  function keepFinding() {
+    const i = report.current;
+    const old = {
+      kept: report.kept,
+      deferred: report.deferred,
+      selected: report.selected,
+    };
+    report.kept = { ...report.kept, [i]: Date.now() };
+    report.deferred = (report.deferred || []).filter((j) => j !== i);
+    report.selected = selected.filter((j) => j !== i);
+    if (!persist()) {
+      Object.assign(report, old);
+      return;
+    }
+    reopen();
+  }
+  function keptPanel(i) {
+    const next = items.findIndex(
+      (t, j) =>
+        !resolved(j) && !selected.includes(j) && !report.deferred?.includes(j),
+    );
+    return (
+      '<section class="auditNotice success" role="status"><strong>Resolved · Kept current wording</strong><p>Decision saved in this audit on ' +
+      esc(new Date(kept(i)).toLocaleString()) +
+      ". No file was changed for this finding.</p>" +
+      (locked
+        ? ""
+        : next >= 0
+          ? button(
+              "go-" + next,
+              "Next open finding · " + (next + 1),
+              "arrow-right",
+              "primary",
+            )
+          : selected.length
+            ? button(
+                "review",
+                "Review " +
+                  selected.length +
+                  " selected " +
+                  (selected.length === 1 ? "edit" : "edits"),
+                "check",
+                "primary",
+              )
+            : button(
+                "overview",
+                "View audit summary",
+                "list-checks",
+                "primary",
+              )) +
+      button("reopen", "Reopen finding", "rotate-ccw") +
+      "</section>"
+    );
+  }
   const sources = result.reviewed || [...managedFiles, ...report.include];
   const omitted = refs.filter((f) => !sources.includes(f));
   const title = (t) => t.title || t.problem;
@@ -820,23 +888,25 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
     " · " +
     (r.focus || "General audit").slice(0, 58);
   const status = (t, i) =>
-    report.chats?.[i]?.history.at(-1)?.savedVersion
-      ? "Saved from chat"
-      : report.applied?.includes(i)
-        ? "Applied to file"
-        : !editable(t)
-          ? report.deferred?.includes(i)
-            ? "Left for later"
-            : "Needs follow-up"
-          : report.applied
-            ? "Left unchanged"
-            : selected.includes(i)
-              ? "Selected for review"
-              : t.action === "remove"
-                ? "Removal proposed"
-                : handoff(t)
-                  ? "Handoff option"
-                  : "Edit proposed";
+    kept(i)
+      ? "Resolved · Kept"
+      : report.chats?.[i]?.history.at(-1)?.savedVersion
+        ? "Saved from chat"
+        : report.applied?.includes(i)
+          ? "Applied to file"
+          : !editable(t)
+            ? report.deferred?.includes(i)
+              ? "Left for later"
+              : "Needs follow-up"
+            : report.applied
+              ? "Left unchanged"
+              : selected.includes(i)
+                ? "Selected for review"
+                : t.action === "remove"
+                  ? "Removal proposed"
+                  : handoff(t)
+                    ? "Handoff option"
+                    : "Edit proposed";
   const button = (id, label, ic = "", cls = "", disable = false) =>
     '<button type="button" data-audit="' +
     id +
@@ -929,9 +999,11 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
       count +
       (count === 1 ? " proposed edit" : " proposed edits") +
       " · " +
-      (items.length - count) +
-      (items.length - count === 1 ? " needs" : " need") +
-      " follow-up</p></div>" +
+      follow +
+      (follow === 1 ? " needs" : " need") +
+      " follow-up" +
+      (done ? " · " + done + " resolved" : "") +
+      "</p></div>" +
       '<div class="auditFilters" role="group" aria-label="Filter findings">' +
       [
         ["all", "All"],
@@ -962,7 +1034,8 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
       ) +
       items
         .map((t, i) =>
-          filter !== "all" && (filter === "edits") !== editable(t)
+          filter !== "all" &&
+          (resolved(i) || (filter === "edits") !== editable(t))
             ? ""
             : '<button type="button" aria-current="' +
               (report.current === i && !reviewing) +
@@ -971,7 +1044,13 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
               '" data-audit="' +
               i +
               '"><small class="' +
-              (!editable(t) ? "amber" : selected.includes(i) ? "mint" : "") +
+              (resolved(i)
+                ? "mint"
+                : !editable(t)
+                  ? "amber"
+                  : selected.includes(i)
+                    ? "mint"
+                    : "") +
               '">' +
               String(i + 1).padStart(2, "0") +
               " · " +
@@ -1065,43 +1144,51 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
         " · " +
         esc(t.kind) +
         '</small><span class="' +
-        (editable(t) ? "" : "amber") +
+        (resolved(i) ? "mint" : editable(t) ? "" : "amber") +
         '">' +
         status(t, i) +
         "</span></div><h2>" +
         esc(title(t)) +
         "</h2>" +
+        (kept(i) ? keptPanel(i) : "") +
         (t.title ? "<p>" + esc(t.problem) + "</p>" : "") +
         '<div class="auditEvidence"><strong>Evidence</strong><p class="evidence">' +
         esc(t.source) +
         "</p></div>" +
-        "<h3>Recommendation</h3><p>" +
+        (kept(i)
+          ? "<h3>Original recommendation</h3><p>"
+          : "<h3>Recommendation</h3><p>") +
         esc(recommendation(t)) +
         "</p>" +
-        (ruleEdit(t)
-          ? "<h3>" +
-            (t.action === "edit" ? "Replace" : "Remove") +
-            " rule " +
-            t.rule +
-            " · docs/RULES.md</h3>" +
-            comparison(t) +
-            (!locked
-              ? button(
-                  "toggle",
-                  chosen
-                    ? "Remove from selection"
-                    : "Select this " +
-                        (t.action === "edit" ? "edit" : "removal"),
-                  chosen ? "check-check" : "plus",
-                  chosen ? "selectedEdit" : "ask",
-                )
-              : "")
-          : guide(t, chosen)) +
+        (kept(i)
+          ? ""
+          : ruleEdit(t)
+            ? "<h3>" +
+              (t.action === "edit" ? "Replace" : "Remove") +
+              " rule " +
+              t.rule +
+              " · docs/RULES.md</h3>" +
+              comparison(t) +
+              (!locked
+                ? button(
+                    "toggle",
+                    chosen
+                      ? "Remove from selection"
+                      : "Select this " +
+                          (t.action === "edit" ? "edit" : "removal"),
+                    chosen ? "check-check" : "plus",
+                    chosen ? "selectedEdit" : "ask",
+                  )
+                : "")
+            : guide(t, chosen)) +
         '<div class="choices">' +
-        (editable(t) || (locked && report.applied?.includes(i))
+        (!kept(i) && (editable(t) || (locked && report.applied?.includes(i)))
           ? button("discuss", "Ask AI about this finding", "sparkles")
           : "") +
-        (!editable(t) && !locked
+        (!locked && !resolved(i)
+          ? button("keep", "Keep current wording", "check")
+          : "") +
+        (!editable(t) && !locked && !kept(i)
           ? button(
               "focus",
               "Run another audit on this issue",
@@ -1235,7 +1322,11 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
               " · " +
               esc(title(t)) +
               " <small>(" +
-              (editable(t) ? "Not selected" : "Needs follow-up") +
+              (kept(i)
+                ? "Resolved · Kept current wording"
+                : editable(t)
+                  ? "Not selected"
+                  : status(t, i)) +
               ")</small></p>"
             : "",
         )
@@ -1289,6 +1380,20 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
       return;
     }
     if (action === "review") return reviewSelected();
+    if (action === "keep" && !locked) return keepFinding();
+    if (action === "reopen") {
+      delete report.kept[report.current];
+      if (persist()) reopen();
+      return;
+    }
+    if (action.startsWith("go-")) {
+      report.current = Number(action.slice(3));
+      filter = "all";
+      reviewing = false;
+      draw();
+      list.querySelector(".active")?.scrollIntoView({ block: "nearest" });
+      return;
+    }
     if (action === "later") {
       report.deferred ??= [];
       if (report.deferred.includes(report.current))
@@ -1315,7 +1420,28 @@ function auditWorkspace(saved, refs, persist, setup, reopen) {
         constraint: t.unavailable,
         revision: result.rev,
       };
-      return ask("", { chat, finding, persist, back: () => act("audit") });
+      const audit = {
+        chat,
+        finding,
+        persist,
+        keep: keepFinding,
+        back: () => act("audit"),
+      };
+      const turn = chat.history.at(-1);
+      if (
+        !editable(t) &&
+        !chat.job &&
+        !turn?.savedVersion &&
+        turn?.review?.rev === s.rev
+      )
+        return showReview(
+          turn.review,
+          turn.reviewRequest || JSON.stringify(finding) + "\n" + turn.question,
+          turn,
+          persist,
+          audit,
+        );
+      return ask("", audit);
     }
     if (action === "focus") {
       setup();
