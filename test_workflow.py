@@ -33,6 +33,50 @@ class WorkflowTests(unittest.TestCase):
             dict(action="import", p=self.p, preview=self.preview, **self.params)
         )
 
+    def test_import_keeps_people_and_optional_helpers_out_of_team(self):
+        source = (
+            "Owner | Sam decides goals.\nAgent handles work.\nUse a Scout when helpful."
+        )
+        roles = [
+            dict(name=name, parent=parent, prompt="Work")
+            for name, parent in [("Sam", ""), ("Agent", "Sam"), ("Scout", "Agent")]
+        ]
+        result = dict(team=roles, humanOwners=["Sam"], standingTeam=True, findings=[])
+        original = onboard.source_outline(
+            {"AGENTS.md": source},
+            dict(
+                team=[
+                    dict(**a, file="AGENTS.md", quote=line)
+                    for a, line in zip(roles, source.splitlines())
+                ]
+            ),
+        )
+        self.p["flow"][0]["owner"] = "Sam"
+        self.p["flow"][1]["owner"] = "Scout"
+        onboard.import_team(self.p, result, original, ["AGENTS.md"], False)
+        self.assertEqual([a["name"] for a in self.p["team"]], ["Agent"])
+        self.assertEqual(self.p["flow"][0]["owner"], "Sam")
+        self.assertEqual(self.p["flow"][1]["owner"], "Agent")
+        self.assertIn("Solo mode", server.render(self.p)["docs/TEAM.md"])
+
+    def test_standing_roster_requires_current_evidence_and_respects_solo(self):
+        roles = [
+            dict(name="Lead", parent="", prompt="Own delivery"),
+            dict(name="Builder", parent="Lead", prompt="Build"),
+        ]
+        path = "docs/TEAM.md"
+        source = "## Lead\nReports to project owner\n## Builder\nReports to Lead"
+        original = onboard.source_outline({path: source})
+        for standing, active, solo, expected in [
+            (True, [path], False, 2),
+            (False, [path], False, 1),
+            (True, [], False, 1),
+            (True, [path], True, 1),
+        ]:
+            result = dict(team=roles, standingTeam=standing, findings=[])
+            onboard.import_team(self.p, result, original, active, solo)
+            self.assertEqual(len(self.p["team"]), expected)
+
     def test_original_outline_uses_source_not_draft(self):
         original = server.render(self.p)
         original["docs/PROCESS.md"] = workflow.process_text(self.p["flow"])

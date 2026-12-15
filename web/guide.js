@@ -348,7 +348,21 @@ function guidePage() {
     (i < 4
       ? actionChip("add", ["", "Add step", "Add role", "Add rule"][i], "plus")
       : "") +
-    '</div><div class="gMap ' +
+    "</div>" +
+    (i === 2
+      ? '<div class="teamOrigin"><span>' +
+        esc(
+          w.teamNote
+            ? "At import · " + w.teamNote
+            : "Only active AI agents belong here. Keep people and occasional helpers off the map.",
+        ) +
+        "</span>" +
+        (w.p.team.length > 1 && !w.proposal && !w.guideJob
+          ? actionChip("solo", "Draft solo setup with AI")
+          : "") +
+        "</div>"
+      : "") +
+    '<div class="gMap ' +
     (i < 3 ? "dots" : "gList") +
     '">' +
     guideMap() +
@@ -730,6 +744,14 @@ function wireGuide(form) {
         redraw();
         return;
       }
+      if (action === "solo") {
+        if (w.guideJob || w.proposal) return;
+        const pending = $("#question").value.trim();
+        compose(
+          "Propose a solo setup with exactly one AI role named Agent. Keep human decision makers outside the team. Remove standing assignments for historical and occasional helpers. Align the process, role instructions, rules and related documents. Keep human approvals intact and show the changes for review.",
+        );
+        if (pending) return;
+      }
       if (action === "prepare") {
         const last = w.history.at(-1),
           extra = $("#question").value.trim();
@@ -739,7 +761,7 @@ function wireGuide(form) {
           " Preserve unrelated requirements and update related documents." +
           (extra ? " Additional feedback: " + extra : "");
       }
-      if (action === "ask" || action === "prepare") {
+      if (action === "ask" || action === "prepare" || action === "solo") {
         const question = $("#question").value.trim();
         if (i === 4 && at && !w.include.includes(n))
           throw Error(

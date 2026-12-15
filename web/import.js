@@ -118,7 +118,14 @@ function startImport() {
 }
 function importRequest() {
   const { path, name, digest, modes, include } = wizard;
-  return { path, name, digest, modes, include };
+  return {
+    path,
+    name,
+    digest,
+    modes,
+    include,
+    teamMode: wizard.teamMode || "auto",
+  };
 }
 function inventoryPage() {
   const { scan, modes, include } = wizard;
@@ -134,12 +141,16 @@ function inventoryPage() {
  ${scan.docs.length ? "" : "<p>No Markdown found. Manual setup creates a starter team and documents.</p>"}
  </div><div class="inventorySide">${field("name", "New working copy", wizard.name)}
  <p>All original Markdown goes into the archive in the new folder.</p>
- <h3>AI context</h3><p id="coverage" role="status"></p><label>Optional context<textarea name="feedback" placeholder="Which instructions are current? What should change?">${esc(wizard.feedback)}</textarea></label>
+ <h3>AI context</h3><p id="coverage" role="status"></p>
+ <label>Active team<select name="teamMode"><option value="auto">Use documented team or default to solo</option><option value="solo" ${wizard.teamMode === "solo" ? "selected" : ""}>Solo · One AI agent</option></select></label>
+ <p>People, past teams and occasional helpers stay off the active team map.</p>
+ <label>Optional context<textarea name="feedback" placeholder="Which instructions are current? What should change?">${esc(wizard.feedback)}</textarea></label>
  <p>Codex receives selected text, reference paths and your context. Check for private material before continuing.</p>
  <p>Use Manual setup for a solo template without AI.</p></div>`
   );
 }
 function readInventory() {
+  wizard.teamMode = $("dialog [name=teamMode]").value;
   wizard.name = $("dialog [name=name]").value.trim();
   wizard.feedback = $("dialog [name=feedback]").value;
   wizard.include = [];
@@ -396,6 +407,7 @@ function resetAnalysis(w, result) {
   for (const k of [
     "original",
     "manual",
+    "teamNote",
     "mapJob",
     "inventoryBackup",
     "failed",

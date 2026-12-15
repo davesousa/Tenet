@@ -113,6 +113,65 @@ def original_view(b, root, ask=None):
     return source_outline(selected, extracted)
 
 
+def import_team(p, result, original, active, solo):
+    """A proposed hierarchy needs a current assignment for every agent."""
+    roles = result["team"]
+    humans = {name.strip().casefold() for name in result.get("humanOwners", [])}
+    names = {a["name"].strip().casefold() for a in roles}
+    evidence = original.get("team", {}).get("nodes", [])
+    documented = {
+        a["name"].strip().casefold()
+        for a in evidence
+        if a["file"] in active and a["name"].casefold() in a["quote"].casefold()
+    }
+    if len(roles) == 1 and names == {"agent"} and not roles[0]["parent"]:
+        set_roles(p, roles)
+        return "One active AI agent. Human decisions stay in the instructions."
+    if (
+        not solo
+        and result.get("standingTeam")
+        and len(roles) > 1
+        and names.isdisjoint(humans)
+        and names <= documented
+    ):
+        set_roles(p, roles)
+        return (
+            "The initial roster came from "
+            + ", ".join(sorted({a["file"] for a in evidence}))
+            + "."
+        )
+
+    set_roles(
+        p,
+        [
+            dict(
+                name="Agent",
+                parent="",
+                prompt=(
+                    "Handle the requested work and verify the result in this chat. "
+                    "Respect the project owner's decisions and follow the approved process."
+                ),
+            )
+        ],
+    )
+    for step in p["flow"]:
+        if step["owner"].strip().casefold() in names - humans:
+            step["owner"] = "Agent"
+    message = (
+        "Solo selected." if solo else "A standing AI roster could not be verified."
+    )
+    result["findings"].insert(
+        0,
+        dict(
+            kind="Team",
+            source="Import",
+            problem=message + " The proposed roles were replaced with one agent.",
+            fix="Check process owners and delegation wording with the project guide.",
+        ),
+    )
+    return message + " Review process owners and delegation wording."
+
+
 def prepare(b, root, ask, starter):
     src, files, docs, skipped, size, digest = workflow.sources(b, root)
     selected = chosen(b, docs)
@@ -138,18 +197,27 @@ def prepare(b, root, ask, starter):
             summary="Manual draft from the solo template. Review all six outputs. Source requirements have not been extracted.",
             findings=[],
         )
+    active = [f for f in selected if b["modes"][f] == "rewrite"]
+    solo = b.get("teamMode") == "solo"
     result = workflow.audit(
         ask,
-        {"active": selected, "referencePaths": p["references"]},
+        {
+            "active": selected,
+            "referencePaths": p["references"],
+            "rewriteSources": active,
+            "teamMode": "solo" if solo else "auto",
+        },
         b.get("feedback", ""),
         True,
     )
     p.update(flow=result["flow"], prd=result["prd"], rules=result["rules"])
-    set_roles(p, result["team"])
+    original = source_outline(selected, result.get("original"))
+    team_note = import_team(p, result, original, active, solo)
     p["process"] = workflow.process_text(p["flow"])
     return dict(
         p=p,
-        original=source_outline(selected, result.get("original")),
+        original=original,
+        teamNote=team_note,
         manual=False,
         summary=result["summary"],
         findings=result["findings"],
@@ -248,6 +316,8 @@ Answer the latest request in plain English in short Markdown. Explain jargon, di
 When recommending actionable changes also return recommendation as a short standalone instruction that the owner could approve for proposal preparation. Otherwise use an empty string. For explanation only, leave all change fields null and references empty. When asked for a change, propose the smallest complete change across ALL related draft steps, routes, role prompts, rules, product brief and selected retained references. Consider the pending diff when refining. Work from currentDraft as baseline, preserve unrelated wording exactly. Do not infer broad privacy, delivery or approval requirements. Explain any gaps in coverage. Return terms with 1-5 distinctive literal keywords for a local search for remaining mentions (include original product or service names).
 For each changed section return its entire replacement, null otherwise. Process routes.to are 1-based, entry 1, all steps reachable, no self links, every path can finish, preserve unrelated failure routes. Team parent uses exact role name, one root with empty parent. Each rule field single line under 240 chars, no ] in scope or spaced em dash in text. PRD is Markdown. Generated files are derived, never patch them directly. For references only, use unique verbatim before snippets and replacement after text in selectedSources that also appear in currentDraft.references. Do not modify historical sources or rewrite inputs directly. JSON only.
 """
+            + workflow.TEAM_SCOPE
+            + "Keep the current team unless the user requests a change. For solo mode return one AI role named Agent and align process owners and delegation instructions.\n"
             + data,
             GUIDE,
         )

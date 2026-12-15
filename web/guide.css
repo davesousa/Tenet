@@ -116,6 +116,17 @@ dialog:has(.phases) :is(#error, #importStatus):not(:empty) {
   flex-direction: column;
   overflow: hidden;
 }
+.teamOrigin {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 0 18px 12px;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.teamOrigin span { flex: 1 1 210px; }
 .gBar {
   justify-content: space-between;
   padding: 14px 18px;

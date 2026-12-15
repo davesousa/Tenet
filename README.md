@@ -92,6 +92,8 @@ Map owners, decisions, failure paths and handoffs. Check for disconnected steps 
 3. **Review related edits** across the process, roles, rules, brief and selected references. Revise the proposal or undo it.
 4. **Create a working copy.** Tenet leaves the source folder untouched and archives the original Markdown inside the new copy.
 
+In **Inventory**, choose **Solo** for one AI agent. Automatic detection defaults to solo unless the selected rewrite documents support an active team. Human decision makers and occasional helpers belong in the instructions. To revise an existing multi-agent draft, open **Team → Draft solo setup with AI**, review the related changes and apply them to the draft.
+
 <details>
 <summary><strong>What will my agents actually read?</strong></summary>
 
