@@ -517,6 +517,19 @@ async function reviewTeam() {
     team: structuredClone(editing.team),
     rev: s.rev,
   };
+  const structure = (team) =>
+    team.map(({ id, name, parent, multi, limit }) => [
+      id,
+      name,
+      parent,
+      multi,
+      limit,
+    ]);
+  if (
+    isActive() &&
+    !sameTeamData(structure(stackTeam()), structure(request.team))
+  )
+    return activateStack(shownStack(), request);
   const draft = editing;
   const button = $("#teamEdits .primary");
   button.disabled = true;

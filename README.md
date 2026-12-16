@@ -69,7 +69,7 @@ Select a role to edit it on the canvas. Collapse the sidebar for more room. Swit
 
 Add a role directly on the map, choose a model or inherit the parent chat's settings, and save the team for another project. Multi-agent slots let a lead choose how many workers to request. Set a cap to include queueing instructions.
 
-Activating a stack updates the project instructions. Your coding harness runs the agents and controls the actual model and concurrency.
+Choose **Activate → Prepare aligned changes** to review team assignments and related wording across tracked documents before saving together. Use **Align docs** to check a team that is already active. Your coding harness runs the agents and controls the actual model and concurrency.
 
 ## Ask about the whole project
 
@@ -91,6 +91,7 @@ Map owners, decisions, failure paths and handoffs. Check for disconnected steps 
 2. **Question a decision.** Select a node or highlight a sentence. Ask what it means, where it came from and which other instructions rely on it.
 3. **Review related edits** across the process, roles, rules, brief and selected references. Revise the proposal or undo it.
 4. **Create a working copy.** Tenet leaves the source folder untouched and archives the original Markdown inside the new copy.
+5. **Connect the live folder** if your agent works in the original checkout. Choose **Copy only · Link live → Connect live folder**, compare the files and approve the switch. Future saves go directly to that checkout.
 
 In **Inventory**, choose **Solo** for one AI agent. Automatic detection defaults to solo unless the selected rewrite documents support an active team. Human decision makers and occasional helpers belong in the instructions. To revise an existing multi-agent draft, open **Team → Draft solo setup with AI**, review the related changes and apply them to the draft.
 

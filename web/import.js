@@ -68,7 +68,7 @@ function startImport() {
   }
   modal(
     "Import project",
-    '<p>Build a working copy from an existing project. The original folder stays untouched.</p><button type="button" id="pickFolder">' +
+    '<p>Build a working copy from an existing project. The original stays untouched until you choose Link live after import.</p><button type="button" id="pickFolder">' +
       icon("folder-open") +
       '<strong>Choose a folder</strong><span>or drop a project folder here</span></button><div id="folderOptions"></div>' +
       field(
@@ -265,6 +265,7 @@ function importStep(i) {
         const status = $("#importStatus");
         status.textContent =
           "Checking the source and creating the working copy…";
+        const reviewLive = dialog.querySelector("#reviewLive")?.checked;
         const container = status.closest("form");
         const preventClose = (event) => event.preventDefault();
         dialog.addEventListener("cancel", preventClose);
@@ -286,7 +287,8 @@ function importStep(i) {
         resetFlow();
         clearWizard();
         apply(result);
-        toast("Working copy created · Originals archived");
+        if (reviewLive) return liveFolder();
+        toast("Copy only · Choose Link live to update your original folder");
         return;
       }
       await goPhase(i + 1);
@@ -530,7 +532,7 @@ async function compareVersion(version) {
             "</details>",
         )
         .join("") || "Managed documents match this version.") +
-      "<p>Restoring saves the six managed documents and project settings as a new version. References, code, archives and browser layout stay untouched.</p>" +
+      "<p>Restoring saves the listed changes, including any versioned references, and project settings as a new revision. Code, archives and browser layout stay untouched.</p>" +
       (blocked
         ? '<p class="warn">Resolve external changes before restoring this version.</p>' +
           btn("page:Changes", "Review external changes", "arrow-right")

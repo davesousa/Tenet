@@ -33,6 +33,114 @@ class WorkflowTests(unittest.TestCase):
             dict(action="import", p=self.p, preview=self.preview, **self.params)
         )
 
+    def test_live_link_rechecks_and_switches_all_saves_and_scans(self):
+        state = self.finish()
+        copy = Path(state["path"])
+        args = dict(id=state["id"], rev=state["rev"], path=str(self.src))
+        plan = server.api(dict(action="linkPreview", **args))
+        self.assertEqual((self.src / "AGENTS.md").read_bytes(), b"No delegation.\r\n")
+        (self.src / "README.md").write_bytes(b"Newer live guide")
+        (self.src / "AGENTS.md").write_bytes(b"Updated live instructions.\r\n")
+        with self.assertRaisesRegex(ValueError, "Live files changed"):
+            server.api(dict(action="linkLive", token=plan["token"], **args))
+        plan = server.api(dict(action="linkPreview", **args))
+        live = server.api(dict(action="linkLive", token=plan["token"], **args))
+        self.assertEqual(live["path"], str(self.src))
+        self.assertEqual(live["docs"]["README.md"], "Newer live guide")
+        self.assertEqual(
+            (Path(live["backup"]) / "AGENTS.md").read_bytes(),
+            b"Updated live instructions.\r\n",
+        )
+        self.assertEqual((self.src / "main.py").read_bytes(), b"# keep\n")
+        self.assertFalse(live["pending"])
+        live["p"]["prd"] = "Updated brief"
+        saved = server.api(
+            dict(action="save", id=live["id"], rev=live["rev"], p=live["p"])
+        )
+        self.assertEqual((self.src / server.PRD).read_text(), "Updated brief")
+        self.assertNotEqual((copy / server.PRD).read_text(), "Updated brief")
+        (self.src / server.PRD).write_text("Outside change")
+        self.assertIn(
+            server.PRD, server.api(dict(action="load", id=saved["id"]))["pending"]
+        )
+
+    def test_link_rolls_back_on_later_write_failure(self):
+        state = self.finish()
+        args = dict(id=state["id"], rev=state["rev"], path=str(self.src))
+        plan = server.api(dict(action="linkPreview", **args))
+        real = server.atomic
+
+        def fail(file, text):
+            if file.name == "HANDOFF.md":
+                raise OSError("disk full")
+            real(file, text)
+
+        with patch.object(server, "atomic", fail), self.assertRaises(OSError):
+            server.api(dict(action="linkLive", token=plan["token"], **args))
+        self.assertEqual((self.src / "AGENTS.md").read_bytes(), b"No delegation.\r\n")
+        self.assertEqual(
+            server.api(dict(action="load", id=state["id"]))["path"], state["path"]
+        )
+
+    def test_activation_aligns_rules_owners_brief_and_reference(self):
+        self.p["rules"] = [dict(scope="Team", text="Solo work only.", why="Staffing")]
+        self.p["team"][0]["name"] = "Original agent"
+        self.p["flow"][0]["owner"] = "Original agent"
+        self.p["prd"] = "Solo work only."
+        self.preview = server.api(dict(action="preview", p=self.p))
+        state = self.finish()
+        state = server.api(
+            dict(
+                action="stack",
+                id=state["id"],
+                rev=state["rev"],
+                op="add",
+                name="Studio",
+                source="efficiency",
+            )
+        )
+        args = dict(
+            id=state["id"], rev=state["rev"], op="activate", key=state["selectedStack"]
+        )
+        edits = [
+            dict(
+                field=k,
+                before="Solo work only.",
+                after="Route through the active team.",
+            )
+            for k in ("rule/1/text", "brief/prd")
+        ]
+        edits.append(
+            dict(
+                field="reference/README.md",
+                before="Test app",
+                after="Test app team guide",
+            )
+        )
+        plan = server.api(dict(action="stackPreview", edits=edits, **args))
+        self.assertTrue(
+            {server.PRD, server.PROCESS, server.RULES, "README.md"}
+            <= plan["changes"].keys()
+        )
+        with self.assertRaisesRegex(ValueError, "Review"):
+            server.api(dict(action="stack", edits=edits, preview={}, **args))
+        saved = server.api(
+            dict(action="stack", edits=edits, preview=plan["changes"], **args)
+        )
+        self.assertEqual(saved["history"][0]["changes"], plan["changes"])
+        self.assertEqual(saved["flow"][0]["owner"], saved["p"]["team"][0]["name"])
+        self.assertIn("team guide", saved["docs"]["README.md"])
+        restored = server.api(
+            dict(
+                action="rollback",
+                id=saved["id"],
+                rev=saved["rev"],
+                version=state["rev"],
+            )
+        )
+        self.assertEqual(restored["docs"], state["docs"])
+        self.assertEqual((self.src / "README.md").read_bytes(), b"Test app\r\n")
+
     def test_import_keeps_people_and_optional_helpers_out_of_team(self):
         source = (
             "Owner | Sam decides goals.\nAgent handles work.\nUse a Scout when helpful."

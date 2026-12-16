@@ -18,6 +18,10 @@ The command fetches GitHub main on demand. It checks the running build and skips
 
 During the switch Tenet blocks new API requests and checks for active requests and background jobs. If busy, retry after the work finishes. It copies the project index and approved state from `.state` before restarting. The updater checks the running commit and home page and attempts to restart the previous build if either check fails. Refresh open tabs after success. Expect a short interruption during restart.
 
+## Working in an existing checkout
+
+After updating, refresh Tenet. An imported project marked **Copy only** still writes to its separate copy. [Connect the live folder](guide.md#connect-an-imported-project-to-its-live-folder) using the absolute VPS checkout path. The service account needs access to that folder. Updating Tenet alone never links a checkout or changes its documents.
+
 ## First install
 
 On the VPS, check that `systemctl --user status` can reach the user manager. For AI features, install and sign in to Codex CLI under this account before setup. The service captures the install shell's PATH. CLI detection alone cannot confirm model access.

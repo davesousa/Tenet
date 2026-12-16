@@ -516,6 +516,61 @@ http.serve_forever()
     await closed();
     assert.equal(fs.readFileSync(original, "utf8"), "# Storefront\n");
     await page.waitForSelector(".flowStage");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await action("folder");
+    await action("linkLive");
+    await title("Connect a live folder");
+    assert.equal(await page.inputValue("dialog [name=path]"), source);
+    await submit();
+    await title("Review live folder");
+    assert(!fs.existsSync(path.join(source, "AGENTS.md")));
+    await submit();
+    await closed();
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Live folder", exact: true })
+      .waitFor();
+    assert(fs.existsSync(path.join(source, "AGENTS.md")));
+    await action("page:Team");
+    await action("stackActivate:main");
+    await title("Align project documents");
+    if (await page.locator('[data-act="localStack"]').count())
+      await action("localStack");
+    else await submit();
+    await title("Review Project team");
+    assert.match(await page.innerText("dialog"), /Live project/);
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      s.codex = true;
+    });
+    await page.route("**/api", async (route) => {
+      const body = route.request().postDataJSON();
+      if (body.action !== "alignTeam") return route.continue();
+      return route.fulfill({
+        json: {
+          state: "ready",
+          result: {
+            edits: [
+              {
+                field: "workflow/1/step/1/title",
+                before: "Edited proposed step",
+                after: "Aligned intake",
+              },
+            ],
+            unresolved: [],
+          },
+        },
+      });
+    });
+    await action("stackActivate:main");
+    await submit();
+    await title("Review Project team");
+    await submit();
+    await closed();
+    assert.match(
+      fs.readFileSync(path.join(source, "docs", "PROCESS.md"), "utf8"),
+      /Aligned intake/,
+    );
     assert.deepEqual(errors, []);
     console.log("Tenet UI smoke passed");
   } finally {

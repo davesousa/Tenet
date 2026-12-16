@@ -1,3 +1,5 @@
+import hashlib
+import alignment
 import folders
 import processes
 import import_jobs
@@ -47,6 +49,8 @@ def atomic(path, text):
         mode="w", dir=path.parent, delete=False, encoding="utf8", newline="\n"
     ) as f:
         f.write(text)
+    if os.name == "posix" and path.is_file():
+        os.chmod(f.name, path.stat().st_mode & 0o777)
     os.replace(f.name, path)
 
 
@@ -278,10 +282,15 @@ Keep task-specific requests local to the task. {routing}
     }
 
 
-def checkpoint(s):
+def checkpoint(s, extra=()):
     dest = ROOT / ".versions" / s["id"] / f"{s['rev']}.json"
-    if not dest.exists():
-        managed = {f: s["docs"][f] for f in render(s["p"])}
+    if not dest.exists() or extra:
+        managed = {
+            f: s["docs"][f]
+            for f in set(render(s["p"]))
+            | set(extra)
+            | (set(s["p"].get("references", [])) & set(s["docs"]))
+        }
         atomic(
             dest,
             json.dumps(
@@ -305,6 +314,10 @@ def restore_version(s, b):
     v = int(b["version"])
     check(v in versions(s), "Unknown version.")
     data = json.loads((ROOT / ".versions" / s["id"] / f"{v}.json").read_bytes())
+    check(
+        set(data["docs"]) <= set(s["docs"]),
+        "A versioned reference is missing. Restore it before comparing.",
+    )
     changes = diffs({f: s["docs"][f] for f in data["docs"]}, data["docs"])
     if b["action"] == "compare":
         return dict(
@@ -318,12 +331,14 @@ def restore_version(s, b):
         not diffs(s["docs"], s["observed"]), "Resolve pending edits before restoring."
     )
     validate(data["p"])
-    for f in changes:
-        atomic(folder(s) / f, data["docs"][f])
-    s["p"] = data["p"]
-    s["docs"].update(data["docs"])
-    s["observed"].update(data["docs"])
-    record(s, f"Restored version {v}", changes)
+
+    def commit():
+        s["p"] = data["p"]
+        s["docs"].update(data["docs"])
+        s["observed"].update(data["docs"])
+        record(s, f"Restored version {v}", changes)
+
+    save_files(s, changes, data["docs"], commit)
 
 
 def record(s, title, changes):
@@ -341,12 +356,130 @@ def record(s, title, changes):
 
 
 def folder(s):
-    path = ROOT / s["folder"]
+    path = Path(s["live"]) if s.get("live") else ROOT / s["folder"]
     check(
         path.resolve() == path and path.is_dir(),
         "Project directory moved or unavailable.",
     )
     return path
+
+
+def write_set(path, updates, expected, commit):
+    """Restore original bytes if a subsequent file or state write fails."""
+    written = {}
+    try:
+        for name, body in updates.items():
+            target = path / name
+            check(
+                target.is_relative_to(path)
+                and target.resolve() == target
+                and not target.is_symlink(),
+                f"Unsupported path: {name}",
+            )
+            old = target.read_bytes() if target.exists() else None
+            check(old == expected[name], f"{name} changed. Review again.")
+            atomic(target, body)
+            written[target] = old
+        commit()
+    except Exception:
+        for target, old in reversed(written.items()):
+            if old is None:
+                target.unlink()
+            else:
+                with tempfile.NamedTemporaryFile(
+                    dir=target.parent, delete=False
+                ) as tmp:
+                    tmp.write(old)
+                if os.name == "posix":
+                    os.chmod(tmp.name, target.stat().st_mode & 0o777)
+                os.replace(tmp.name, target)
+        raise
+
+
+def link_live(s, b, states):
+    check("archive" in s and not s.get("live"), "Choose an unlinked imported project.")
+    check(s["docs"] == s["observed"], "Resolve pending edits in Review first.")
+    path, _, disk, *_ = workflow.inventory(b["path"], ROOT)
+    check(str(path) == b["path"], "Use the exact resolved project path: " + str(path))
+    for state in states:
+        live = json.loads(state.read_bytes()).get("live")
+        if live:
+            other = Path(live)
+            check(
+                other != path
+                and other not in path.parents
+                and path not in other.parents,
+                "Another Tenet project already manages this folder tree.",
+            )
+    before = {f: disk[f] for f in s["docs"] if f in disk}
+    # Keep newer live references if the working copy still contains the imported original.
+    retained = []
+    for name, body in before.items():
+        if s["archive"].get(name) != "reference" or s["docs"][name] == body:
+            continue
+        original = folder(s) / workflow.ARCHIVE / "originals" / name
+        if (
+            original.resolve() == original
+            and original.is_file()
+            and original.read_text(encoding="utf-8-sig") == s["docs"][name]
+        ):
+            retained.append(name)
+            s["docs"][name] = s["observed"][name] = body
+    changes = diffs(before, s["docs"])
+    raw = {}
+    for name in s["docs"]:
+        target = path / name
+        check(
+            target.resolve() == target
+            and not target.is_symlink()
+            and (not target.exists() or name in disk),
+            f"Cannot link {name}. Check spelling, exclusions and links.",
+        )
+        raw[name] = target.read_bytes() if name in disk else None
+        if raw[name] is not None:
+            check(
+                raw[name].decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+                == before[name],
+                "Folder changed. Preview again.",
+            )
+    token = hashlib.sha256(
+        json.dumps(
+            [
+                str(path),
+                s["id"],
+                s["rev"],
+                changes,
+                {
+                    f: hashlib.sha256(v).hexdigest() if v is not None else None
+                    for f, v in raw.items()
+                },
+            ],
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+    if b["action"] == "linkPreview":
+        return dict(
+            changes=changes,
+            token=token,
+            retained=retained,
+            untouched=sorted(set(disk) - set(s["docs"])),
+        )
+    check(b.get("token") == token, "Live files changed. Preview again.")
+    backup = ROOT / ".live-backups" / s["id"] / uuid.uuid4().hex
+    for name in changes:
+        if raw[name] is not None:
+            dest = backup / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(raw[name])
+    s["live"] = str(path)
+    s["backup"] = str(backup) if backup.exists() else ""
+    s["unmanaged"] = sorted(set(disk) - set(s["docs"]))
+    write_set(
+        path,
+        {f: s["docs"][f] for f in changes},
+        raw,
+        lambda: record(s, "Linked live project folder", changes),
+    )
 
 
 def create(p, imported=None):
@@ -385,6 +518,7 @@ def create(p, imported=None):
     }
     if imported:
         s["archive"] = modes
+        s["source"] = str(source)
     record(s, "Imported working copy" if imported else "Created project", list(docs))
     return s
 
@@ -406,7 +540,7 @@ def scan(s):
             if n.lower().endswith((".md", ".mdx", ".markdown"))
         )
     now = {}
-    for name in sorted(files):
+    for name in sorted(files - set(s.get("unmanaged", []))):
         file = path / name
         check(file.resolve() == file, "Linked paths are unsupported.")
         if file.is_file():
@@ -457,14 +591,31 @@ def project_updates(s, p):
     return updates
 
 
-def save(s, p, title="Updated in Tenet"):
-    updates = project_updates(s, p)
+def save(s, p, title="Updated in Tenet", refs=None):
+    updates = {**project_updates(s, p), **(refs or {})}
+    if refs:
+        checkpoint(s, refs)
     docs = {**s["docs"], **updates}
     changes = diffs(s["docs"], docs)
-    for f in changes:
-        atomic(folder(s) / f, docs[f])
-    s.update(p=p, docs=docs, observed={**s["observed"], **updates})
-    record(s, title, changes)
+
+    def commit():
+        s.update(p=p, docs=docs, observed={**s["observed"], **updates})
+        record(s, title, changes)
+
+    save_files(s, changes, docs, commit)
+
+
+def save_files(s, changes, docs, commit):
+    path = folder(s)
+    expected = {f: (path / f).read_bytes() for f in changes}
+    for f, raw in expected.items():
+        check(
+            raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+            == s["observed"][f],
+            f"{f} changed. Refresh and review.",
+        )
+
+    write_set(path, {f: docs[f] for f in changes}, expected, commit)
 
 
 def resolve(s, f, accept, revision=None, *, from_chat=False):
@@ -540,7 +691,12 @@ def resolve(s, f, accept, revision=None, *, from_chat=False):
 def codex_timeout(schema):
     fields = (schema or {}).get("properties", {})
     return (
-        900 if "flow" in fields or "findings" in fields or "teamPlan" in fields else 240
+        900
+        if "flow" in fields
+        or "findings" in fields
+        or "teamPlan" in fields
+        or schema is alignment.SCHEMA
+        else 240
     )
 
 
@@ -691,6 +847,9 @@ def api(b):
         if action in (
             "save",
             "savePreview",
+            "linkPreview",
+            "linkLive",
+            "alignTeam",
             "stack",
             "stackPreview",
             "libraryEdit",
@@ -710,17 +869,51 @@ def api(b):
                 b["rev"] == s["rev"],
                 "Files changed. Refresh and review the latest version first.",
             )
+            if action in ("linkPreview", "linkLive"):
+                result = link_live(s, b, states)
+                if result is not None:
+                    return result
             if action == "libraryEdit":
                 return stacks.edit_library(ROOT, atomic, s["p"], b)
-            if action in ("stack", "stackPreview"):
+            if action in ("stack", "stackPreview", "alignTeam"):
                 updated, title, selectedStack = stacks.change(s["p"], b, ROOT, validate)
-                if b["op"] == "edit":
-                    updates = project_updates(s, updated)
+                refs = {}
+                if b["op"] in ("activate", "edit"):
+                    active_change = (
+                        b["op"] == "activate" or updated["team"] != s["p"]["team"]
+                    )
+                    if active_change:
+                        if (
+                            b["op"] == "activate"
+                            or action == "alignTeam"
+                            or b.get("edits")
+                        ):
+                            check(
+                                not pending,
+                                "Resolve pending changes in Review before aligning the team.",
+                            )
+                        managed = render(s["p"])
+                        if action == "alignTeam":
+                            return import_jobs.handle(
+                                ROOT,
+                                {**b, "action": "startImport"},
+                                atomic,
+                                lambda: alignment.prepare(
+                                    s,
+                                    updated,
+                                    managed,
+                                    ask=ask,
+                                    feedback=b.get("feedback", ""),
+                                ),
+                            )
+                        updated, refs = alignment.prepare(
+                            s, updated, managed, b.get("edits", [])
+                        )
+                    updates = {**project_updates(s, updated), **refs}
                     changes = diffs(s["docs"], {**s["docs"], **updates})
                     if action == "stackPreview":
-                        warnings = []
-                        if changes:
-                            warnings = stacks.warnings(
+                        warnings = (
+                            stacks.warnings(
                                 updated,
                                 [
                                     n
@@ -728,38 +921,22 @@ def api(b):
                                     for n in w["flow"]
                                 ],
                             )
-                        return dict(changes=changes, warnings=warnings)
-                    if "preview" in b:
-                        check(b["preview"] == changes, "Review the team changes again.")
-                if b["op"] == "activate":
-                    files = ("AGENTS.md", "docs/TEAM.md", "HANDOFF.md")
-                    check(
-                        not set(files).intersection(pending),
-                        "Review pending changes to the team, entry point or handoff first.",
-                    )
-                    generated = render(updated)
-                    preview = diffs(
-                        {f: s["docs"][f] for f in files},
-                        {f: generated[f] for f in files},
-                    )
-                    if action == "stackPreview":
-                        return dict(
-                            changes=preview,
-                            warnings=stacks.warnings(
-                                updated,
-                                [
-                                    n
-                                    for w in processes.collection(updated)
-                                    for n in w["flow"]
-                                ],
-                            ),
+                            if changes
+                            else []
                         )
-                    check(
-                        b.get("preview") == preview,
-                        "Review the stack changes before activation.",
-                    )
+                        return dict(changes=changes, warnings=warnings)
+                    if (
+                        b["op"] == "activate"
+                        or "preview" in b
+                        or refs
+                        or b.get("edits")
+                    ):
+                        check(
+                            b.get("preview") == changes,
+                            "Review the updated team changes before saving.",
+                        )
                 check(action == "stack", "Invalid preview operation.")
-                save(s, updated, title)
+                save(s, updated, title, refs)
             if action == "compare":
                 return restore_version(s, b)
             if action == "rollback":

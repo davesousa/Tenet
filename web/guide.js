@@ -241,7 +241,8 @@ function guideEditor() {
     return (
       '<div class="copySummary"><strong>Preview of the new copy</strong><p>' +
       Object.keys(preview).length +
-      " files to review, including any revised references. Creating the copy also includes regular files and local configuration. Originals go into the archive.</p></div>" +
+      " files to review, including any revised references. Creating the copy also includes regular files and local configuration. Originals go into the archive. Saves stay in the copy until you connect a live folder.</p>" +
+      '<label><input type="checkbox" id="reviewLive"> Review linking the original folder after import</label><small>Compare files before writing to the live project.</small></div>' +
       markdown(preview[n])
     );
   if (step === 4)

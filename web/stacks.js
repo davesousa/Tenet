@@ -28,7 +28,7 @@ function stackBar() {
   const a = shownStack();
   return `<div class="stackBar"><button class="stackSelect" data-act="stacks" title="Manage team stacks"><strong>${esc(a.name)}</strong>${icon("chevron-down")}</button>
  <span class="stackStatus ${isActive() ? "live" : ""}">${isActive() ? "Active" : "Preview"}</span>
- ${isActive() ? "" : btn("stackActivate:" + a.id, "Activate", "check", "primary")}
+ ${isActive() ? btn("stackActivate:" + a.id, "Align docs", "refresh-cw") : btn("stackActivate:" + a.id, "Activate", "check", "primary")}
  </div>`;
 }
 function uniqueTitle(name, items = projectStacks()) {
@@ -145,37 +145,130 @@ function nameStack(source, row) {
       }),
   );
 }
-async function activateStack(row) {
-  const op = { op: "activate", key: row.id };
-  const id = s.id,
-    rev = s.rev;
-  const preview = await api("stackPreview", op);
-  if (id !== s.id || s.rev !== rev)
-    return toast("Project changed. Preview the stack again.");
+async function activateStack(row, draftRequest = null, clarification = "") {
+  const op = {
+    op: "activate",
+    key: row.id,
+    id: s.id,
+    rev: s.rev,
+    ...draftRequest,
+  };
+  const current = activeStack().id === row.id;
+
+  const review = async (edits, questions = []) => {
+    const preview = await api("stackPreview", { ...op, edits });
+    if (s.id !== op.id || s.rev !== op.rev)
+      throw Error("Project changed. Review again.");
+    const rows = Object.entries(preview.changes);
+    const issues = [...questions, ...preview.warnings];
+    const blocked = questions.length || (!edits && preview.warnings.length);
+    modal(
+      "Review " + row.name,
+      destination() +
+        (draftRequest ? roleDiff(stackTeam(), draftRequest.team) : "") +
+        "<p>" +
+        (edits
+          ? "AI reviewed the tracked documents."
+          : "Local check only. Prose and rules were not rewritten.") +
+        " Running chats need to reread the files.</p>" +
+        issues.map((t) => '<p class="warn">' + esc(t) + "</p>").join("") +
+        (blocked
+          ? "<p>Resolve these questions or restrictions before switching. No files changed.</p>" +
+            (s.codex
+              ? field(
+                  "feedback",
+                  "How should the team handle this?",
+                  clarification,
+                  "area",
+                )
+              : "")
+          : "") +
+        (rows.length
+          ? "<h3>" + rows.length + " files will change together</h3>"
+          : "<p>No file changes proposed.</p>") +
+        rows
+          .map(
+            ([f, d]) =>
+              "<details><summary>" +
+              esc(f) +
+              "</summary>" +
+              diff(d) +
+              "</details>",
+          )
+          .join(""),
+      blocked && s.codex
+        ? "Revise with AI"
+        : blocked || (!rows.length && current)
+          ? ""
+          : current
+            ? "Save aligned files"
+            : "Activate and save files",
+      async (data) => {
+        if (blocked) return activateStack(row, draftRequest, data.feedback);
+        const request = { ...op, edits, preview: preview.changes };
+        if (!draftRequest) return changeStack(request);
+        if (!editing || !sameTeamData(editing.team, request.team))
+          throw Error("Team changed. Review again.");
+        const state = await api("stack", request);
+        storeLayout();
+        discardTeam();
+        apply(state);
+        toast("Team and aligned documents saved");
+      },
+    );
+  };
   modal(
-    "Activate " + row.name + "?",
-    "<p>Switch from " +
-      esc(activeStack().name) +
-      " to " +
+    current ? "Align project documents" : "Activate " + row.name + "?",
+    destination() +
+      (clarification ? "<p>" + esc(clarification) + "</p>" : "") +
+      "<p>Check every process, rule, brief and tracked reference against " +
       esc(row.name) +
-      ". Future handoffs use this stack. Running chats keep their current settings.</p>" +
-      preview.warnings
-        .map((t) => '<p class="warn">' + esc(t) + "</p>")
-        .join("") +
-      "<p>Process and rules stay unchanged. Review any conflicts before delegating.</p>" +
-      Object.entries(preview.changes)
-        .map(
-          ([f, d]) =>
-            "<details><summary>" +
-            esc(f) +
-            "</summary>" +
-            diff(d) +
-            "</details>",
-        )
-        .join(""),
-    "Activate stack",
-    () => changeStack({ ...op, rev, preview: preview.changes }),
+      ". Review the exact edits before anything is saved.</p>" +
+      (s.codex
+        ? "<p>AI review sends these documents and the selected team to your Codex account.</p><details><summary>Documents in scope</summary><pre>" +
+          esc(Object.keys(s.docs).join("\n")) +
+          "</pre></details>"
+        : "<p>Codex unavailable. Local mode updates generated files and known process owners only.</p>"),
+    s.codex ? "Prepare aligned changes" : "Preview local changes",
+    async () => {
+      if (!s.codex) return review();
+      modal(
+        "Aligning documents",
+        '<div id="alignmentProgress">' +
+          workBubble("Checking team references and assignments…") +
+          "</div><p>Keep this window open to review the proposal. No files have changed.</p>",
+      );
+      trackJob(
+        $("#alignmentProgress"),
+        { ...op, feedback: clarification, job: crypto.randomUUID() },
+        "alignTeam",
+        async (state) => {
+          try {
+            if (state.state === "failed") throw Error(state.message);
+            await review(state.result.edits, state.result.unresolved);
+          } catch (e) {
+            modal(
+              "Could not align documents",
+              "<p>" + esc(e.message) + "</p><p>No changes saved.</p>",
+              "Try again",
+              () => activateStack(row, draftRequest, clarification),
+            );
+          }
+        },
+      );
+    },
+    s.codex ? btn("localStack", "Local preview only") : "",
   );
+  const local = dialog.querySelector('[data-act="localStack"]');
+  if (local)
+    local.onclick = async (e) => {
+      e.stopPropagation();
+      try {
+        await review();
+      } catch (error) {
+        dialog.querySelector("#error").textContent = error.message;
+      }
+    };
 }
 async function library() {
   libraryState = await api("library");

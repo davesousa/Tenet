@@ -248,6 +248,15 @@ function renderRail() {
       )
       .join("") +
     '<div class="spacer"></div><hr>' +
+    railButton(
+      "folder",
+      s.live
+        ? "Live folder"
+        : s.archive
+          ? "Copy only · Link live"
+          : "Project folder",
+      "folder",
+    ) +
     railButton("handoff", "Handoff", "upload") +
     railButton("help", "Help", "circle-help");
 }
@@ -568,7 +577,83 @@ function create() {
     create();
   };
 }
+function destination() {
+  return (
+    "<p><strong>" +
+    (s.live
+      ? "Live project"
+      : s.archive
+        ? "Working copy only"
+        : "Project folder") +
+    "</strong></p><pre>" +
+    esc(s.path) +
+    "</pre>" +
+    (s.archive && !s.live
+      ? '<p class="warn">Agents in the original folder won’t see these edits. Use Copy only · Link live to connect that folder.</p>'
+      : "")
+  );
+}
+function liveFolder() {
+  const id = s.id,
+    rev = s.rev;
+  modal(
+    "Connect a live folder",
+    destination() +
+      field(
+        "path",
+        "Live project folder on the Tenet machine",
+        s.source || "",
+      ) +
+      "<p>Choose the checkout your agent uses. Preview compares approved documents only. Browser drafts, code and Git history stay untouched.</p>",
+    "Compare folders",
+    async ({ path }) => {
+      const request = { id, rev, path };
+      const proof = await api("linkPreview", request);
+      if (!dialog.open || s.id !== id) return;
+      const rows = Object.entries(proof.changes);
+      modal(
+        "Review live folder",
+        "<p>Future saves and scans will use this folder. The working copy will stop receiving updates.</p><pre>" +
+          esc(path) +
+          "</pre>" +
+          (rows.length
+            ? "<p>Replace or create " +
+              rows.length +
+              " files. Red shows the current live text. Green shows the approved copy. Replaced originals are backed up in Tenet storage.</p>"
+            : "<p>All tracked files match. No file writes needed.</p>") +
+          rows
+            .map(
+              ([file, patch]) =>
+                "<details><summary>" +
+                esc(file) +
+                "</summary>" +
+                diff(patch) +
+                "</details>",
+            )
+            .join("") +
+          (proof.retained.length
+            ? "<p>Keeping newer live references unchanged</p><pre>" +
+              esc(proof.retained.join("\n")) +
+              "</pre>"
+            : "") +
+          (proof.untouched.length
+            ? "<details><summary>" +
+              proof.untouched.length +
+              " other documents stay outside Tenet and may still contain instructions</summary><pre>" +
+              esc(proof.untouched.join("\n")) +
+              "</pre></details>"
+            : ""),
+        rows.length ? "Write files and link live" : "Link live folder",
+        async () => {
+          apply(await api("linkLive", { ...request, token: proof.token }));
+          toast("Live folder connected · Future saves go here");
+        },
+      );
+    },
+  );
+}
 async function act(action) {
+  if (action === "linkLive") return liveFolder();
   const [key, id] = action.split(":"),
     p = structuredClone(s.p);
   if (key === "theme") {
@@ -692,13 +777,20 @@ async function act(action) {
     return modal(
       folder ? "Project folder" : "Orchestrator handoff",
       (folder
-        ? "<p>Local working folder for " + esc(s.p.name) + "</p>"
+        ? "<p>Approved saves go to this " +
+          (s.live
+            ? "live folder"
+            : s.archive
+              ? "working copy only. Your original project is separate"
+              : "project folder") +
+          ".</p>"
         : Object.keys(s.pending).length
           ? '<p class="warn">Review external changes before starting work.</p>'
           : "") +
         (folder
           ? ""
-          : "<p>Copy the approved instructions into a new session. Browser drafts are excluded.</p>") +
+          : destination() +
+            "<p>Copy the approved instructions into a new session. Browser drafts are excluded.</p>") +
         '<pre id="copytext">' +
         esc(
           folder
@@ -709,7 +801,13 @@ async function act(action) {
                 s.docs["HANDOFF.md"],
         ) +
         "</pre>" +
-        btn("copy", folder ? "Copy path" : "Copy prompt", "copy", "primary"),
+        btn("copy", folder ? "Copy path" : "Copy prompt", "copy", "primary") +
+        (s.archive && !s.live
+          ? btn("linkLive", "Connect live folder", "folder")
+          : "") +
+        (folder && s.backup
+          ? "<p>Originals backed up at</p><pre>" + esc(s.backup) + "</pre>"
+          : ""),
     );
   }
   if (key == "copy") {
