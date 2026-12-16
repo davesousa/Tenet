@@ -160,7 +160,8 @@ function apply(state) {
   s = state;
   rememberSetting("project", s.id);
   dialog.close();
-  draw();
+  if (s.empty) emptyProjects();
+  else draw();
   if (
     initial &&
     sessionStorage.resumeOnReload &&
@@ -225,7 +226,23 @@ function proposalLinks() {
     );
   return links;
 }
+function emptyProjects() {
+  $("#rail").innerHTML =
+    '<div class="brand"><img width="30" src="/mark.svg" alt="">Tenet</div>';
+  $("header").innerHTML =
+    "<strong>Projects</strong><div class=spacer></div>" + themeButton();
+  main.className = "workspace";
+  main.innerHTML = block(
+    "No active projects",
+    "Start a project or re-add a folder from disk.",
+    btn("new", "New project", "plus", "primary project") +
+      btn("import", "Import existing project", "folder-input", "project") +
+      btn("removed", "Removed projects", "archive", "project"),
+  );
+  paint();
+}
 function renderRail() {
+  if (s.empty) return emptyProjects();
   const compact = root.classList.contains("compact") && !narrow.matches;
   const count =
     Object.keys(s.pending).length +
@@ -711,6 +728,55 @@ async function act(action) {
     main.focus({ preventScroll: true });
     return;
   }
+  if (key === "restartProject")
+    return startImport({
+      id: s.id,
+      path: s.live || s.source || (s.archive ? "" : s.path),
+      name: s.p.name,
+      locked: !!s.live,
+    });
+  if (key === "removed") {
+    const rows = await api("removedProjects");
+    modal(
+      "Removed projects",
+      "<p>Re-add a project by starting onboarding from its current files. Previous settings stay archived.</p>" +
+        (rows
+          .map(
+            (row) =>
+              btn("readd:" + row.id, row.name, "folder-input", "project") +
+              "<pre>" +
+              esc(row.path) +
+              "</pre>",
+          )
+          .join("") || "<p>No removed projects.</p>"),
+    );
+    return;
+  }
+  if (key === "readd") {
+    const row = (await api("removedProjects")).find((x) => x.id === id);
+    if (!row) throw Error("Project list changed. Reopen Removed projects.");
+    return startImport({ ...row, removed: true });
+  }
+  if (key === "removeProject") {
+    const draft = importInMemory
+      ? wizard
+      : JSON.parse(localStorage.getItem(draftKey));
+    if (draft?.reset?.id === s.id) return startImport();
+    return modal(
+      "Remove " + s.p.name + " from Tenet?",
+      "<p>Stop managing this folder and remove the project from the active list.</p><pre>" +
+        esc(s.path) +
+        "</pre><p>All files stay on disk. Tenet archives the project record and keeps backups and history. Re-adding starts fresh without old browser drafts or inactive teams.</p>",
+      "Remove from Tenet",
+      async () => {
+        const result = await api("removeProject");
+        page = "Team";
+        localStorage.removeItem("project");
+        apply(await api("load", { id: result.next }));
+        toast("Removed from Tenet · Files kept");
+      },
+    );
+  }
   if (key == "projects")
     return modal(
       "Projects",
@@ -724,7 +790,14 @@ async function act(action) {
           ),
         )
         .join("") +
+        "<hr><h3>" +
+        esc(s.p.name) +
+        "</h3>" +
         btn("folder", "Current project folder", "folder", "project") +
+        btn("restartProject", "Reset from disk", "refresh-cw", "project") +
+        btn("removeProject", "Remove from Tenet", "trash-2", "danger project") +
+        "<hr>" +
+        btn("removed", "Removed projects", "archive", "project") +
         btn("new", "New project", "plus", "primary project") +
         btn(
           "import",
@@ -1003,7 +1076,7 @@ async function act(action) {
     scaleTo(zoom + (key === "plus" ? 0.1 : -0.1));
 }
 dialog.addEventListener("close", () => {
-  if (!s || dialog.open) return;
+  if (!s || s.empty || dialog.open) return;
   const review = $('#rail [data-act="page:Changes"]');
   const count =
     Object.keys(s.pending).length +
@@ -1047,7 +1120,19 @@ document.addEventListener("click", async (e) => {
   const key = a.split(":")[0];
   if (narrow.matches && e.target.closest("#rail")) mobileNavigation(false);
   try {
-    if (["page", "switch", "refresh", "new", "import", "ask"].includes(key)) {
+    if (
+      [
+        "page",
+        "switch",
+        "refresh",
+        "new",
+        "import",
+        "ask",
+        "removeProject",
+        "restartProject",
+        "readd",
+      ].includes(key)
+    ) {
       if (!checkpointProcess())
         return toast("Save your process before leaving.");
       if (!checkpointTeam())

@@ -41,13 +41,13 @@ function resumeWizard() {
         : "map";
   importStep(wizard.step || 0);
 }
-function startImport() {
+function startImport(restart = null) {
   if (importInMemory || localStorage.getItem(draftKey)) {
     const draft = importInMemory
       ? wizard
       : JSON.parse(localStorage.getItem(draftKey));
     return modal(
-      "Resume import?",
+      draft.reset ? "Resume onboarding from disk?" : "Resume import?",
       "<p>" +
         esc(draft.name) +
         " · " +
@@ -67,14 +67,19 @@ function startImport() {
     );
   }
   modal(
-    "Import project",
-    '<p>Build a working copy from an existing project. The original stays untouched until you choose Link live after import.</p><button type="button" id="pickFolder">' +
+    restart
+      ? (restart.removed ? "Re-add " : "Reset ") + restart.name
+      : "Import project",
+    (restart
+      ? "<p>Scan the current folder, including unapproved Markdown edits. Start onboarding again with a fresh audit, team, process and rules. Old settings, drafts and inactive teams won’t carry over.</p><p>Review the exact changes before replacing documents here. Tenet backs up the originals and archives the previous record on approval.</p>"
+      : "<p>Build a working copy from an existing project. The original stays untouched until you choose Link live after import.</p>") +
+      '<button type="button" id="pickFolder">' +
       icon("folder-open") +
       '<strong>Choose a folder</strong><span>or drop a project folder here</span></button><div id="folderOptions"></div>' +
       field(
         "path",
-        "Project folder path",
-        "",
+        restart ? "Folder to read and update" : "Project folder path",
+        restart?.path || "",
         "input",
         'placeholder="C:/Projects/MyApp"',
       ) +
@@ -84,6 +89,7 @@ function startImport() {
       const box = $("#scanning");
       box.textContent = "Checking documents, links and duplicates…";
       data.path = cleanFolder(data.path);
+      if (restart) data.reset = { id: restart.id, removed: !!restart.removed };
       let scan;
       try {
         scan = await api("inspect", data);
@@ -103,8 +109,9 @@ function startImport() {
       }
       wizard = {
         ...data,
+        path: scan.path || data.path,
         scan,
-        name: scan.name,
+        name: restart?.name || scan.name,
         digest: scan.digest,
         modes: Object.fromEntries(scan.docs.map((d) => [d.file, d.mode])),
         include: scan.docs
@@ -114,7 +121,10 @@ function startImport() {
       importStep(0);
     },
   );
-  bindFolderPicker();
+  if (restart?.locked) {
+    $("#pickFolder").hidden = true;
+    dialog.querySelector("[name=path]").readOnly = true;
+  } else bindFolderPicker();
 }
 function importRequest() {
   const { path, name, digest, modes, include } = wizard;
@@ -124,6 +134,7 @@ function importRequest() {
     digest,
     modes,
     include,
+    reset: wizard.reset,
     teamMode: wizard.teamMode || "auto",
   };
 }
@@ -133,14 +144,15 @@ function inventoryPage() {
     '<div class="inventoryMain"><h3>Choose source documents</h3><p class="importPath">' +
     esc(wizard.path) +
     "</p>" +
-    `<p>${scan.docs.length} Markdown ${scan.docs.length === 1 ? "file" : "files"} · ${scan.files.toLocaleString()} files to copy · ${scan.size < 1e5 ? Math.ceil(scan.size / 1000) + " KB" : (scan.size / 1e6).toFixed(1) + " MB"} before archives</p>
+    `<p>${scan.docs.length} Markdown ${scan.docs.length === 1 ? "file" : "files"} · ${scan.files.toLocaleString()} ${wizard.reset ? "files to review" : "files to copy"} · ${scan.size < 1e5 ? Math.ceil(scan.size / 1000) + " KB" : (scan.size / 1e6).toFixed(1) + " MB"} before archives</p>
  <div id="localIssues"></div>
  <details><summary>Excluded folders and links (${scan.skipped.length})</summary><pre>${esc(scan.skipped.join("\n") || "None")}</pre></details>
- <p><strong>Rewrite</strong> uses the source for managed documents. <strong>Reference</strong> keeps its path. <strong>Archive</strong> keeps only the original snapshot. Reserved paths require Rewrite.</p>
+ <p><strong>Rewrite</strong> uses the source for managed documents. <strong>Reference</strong> keeps its path. <strong>Archive</strong> ${wizard.reset ? "leaves the original on disk outside Tenet management." : "keeps only the original snapshot."} Reserved paths require Rewrite.</p>
+ ${wizard.reset ? '<button type="button" id="resetRescan">Rescan current folder</button>' : ""}
  <div class="inventory"><div class="docChoice"><strong>Source</strong><strong>Destination</strong><strong>AI</strong></div>${scan.docs.map((d, i) => `<div class="docChoice" data-doc="${i}"><div><button type="button" data-read="${i}" class="sourceLink">${esc(d.file)}</button><small>${esc(d.title)}</small></div><select aria-label="Destination for ${esc(d.file)}" ${d.locked ? "disabled" : ""}>${["rewrite", "reference", "archive"].map((m) => '<option value="' + m + '" ' + (modes[d.file] === m ? "selected" : "") + ">" + m[0].toUpperCase() + m.slice(1) + "</option>").join("")}</select><input type="checkbox" aria-label="Include ${esc(d.file)} in AI analysis" ${modes[d.file] === "reference" ? "" : "disabled"} ${modes[d.file] === "rewrite" || (modes[d.file] === "reference" && include.includes(d.file)) ? "checked" : ""}></div>`).join("")}</div>
  ${scan.docs.length ? "" : "<p>No Markdown found. Manual setup creates a starter team and documents.</p>"}
- </div><div class="inventorySide">${field("name", "New working copy", wizard.name)}
- <p>All original Markdown goes into the archive in the new folder.</p>
+ </div><div class="inventorySide">${field("name", wizard.reset ? "Project name" : "New working copy", wizard.name)}
+ <p>${wizard.reset ? "Original Markdown is backed up in Tenet. Files outside the proposed changes stay in place." : "All original Markdown goes into the archive in the new folder."}</p>
  <h3>AI context</h3><p id="coverage" role="status"></p>
  <label>Active team<select name="teamMode"><option value="auto">Use documented team or default to solo</option><option value="solo" ${wizard.teamMode === "solo" ? "selected" : ""}>Solo · One AI agent</option></select></label>
  <p>People, past teams and occasional helpers stay off the active team map.</p>
@@ -201,7 +213,10 @@ function readInventory() {
     (count === 1 ? " document" : " documents") +
     " selected for Codex · " +
     chars.toLocaleString() +
-    (chars === 1 ? " character" : " characters");
+    (chars === 1 ? " character" : " characters") +
+    (chars > 100000
+      ? " · Large selections may use multiple AI calls and excerpts."
+      : "");
 }
 function importStep(i) {
   const w = wizard;
@@ -236,7 +251,7 @@ function importStep(i) {
       .join("") +
     "</div>";
   modal(
-    "Import  ·  " + w.name,
+    (w.reset ? "Restart onboarding · " : "Import  ·  ") + w.name,
     head +
       (i ? comparisonBar(w) : "") +
       (i
@@ -244,7 +259,9 @@ function importStep(i) {
         : '<div class="gInventory">' + inventoryPage() + "</div>") +
       '<div id="importStatus" role="status"></div>',
     i === 5
-      ? "Create working copy"
+      ? w.reset
+        ? "Compare with disk"
+        : "Create working copy"
       : i
         ? "Continue to " + phases[i + 1]
         : "Audit and draft with Codex",
@@ -262,6 +279,7 @@ function importStep(i) {
           )
         )
           throw Error("Fix disconnected process steps before importing.");
+        if (w.reset) return reviewReset(w);
         const status = $("#importStatus");
         status.textContent =
           "Checking the source and creating the working copy…";
@@ -311,6 +329,33 @@ function importStep(i) {
   showImportStorage();
   if (!i) {
     readInventory();
+    if (w.reset)
+      form.querySelector("#resetRescan").onclick = async () => {
+        if (
+          !confirm(
+            "Rescan from disk? This replaces the onboarding draft and document choices. Your files and current Tenet project stay unchanged.",
+          )
+        )
+          return;
+        try {
+          const scan = await api("inspect", { path: w.path, reset: w.reset });
+          if (!dialog.open || !form.isConnected) return;
+          wizard = {
+            path: w.path,
+            reset: w.reset,
+            name: w.name,
+            scan,
+            digest: scan.digest,
+            modes: Object.fromEntries(scan.docs.map((d) => [d.file, d.mode])),
+            include: scan.docs
+              .filter((d) => d.mode === "reference" && !d.file.includes("/"))
+              .map((d) => d.file),
+          };
+          importStep(0);
+        } catch (e) {
+          form.querySelector("#error").textContent = e.message;
+        }
+      };
     form.oninput = (e) => {
       if (e.target.tagName === "SELECT" || e.target.type === "checkbox")
         readInventory();
@@ -404,6 +449,64 @@ function importStep(i) {
     if (action === "manual") prepare(false);
   };
 }
+async function reviewReset(w) {
+  const request = {
+    ...importRequest(),
+    p: w.p,
+    preview: w.preview,
+    edits: w.edits,
+  };
+  const form = dialog.querySelector("form");
+  const plan = await api("resetPreview", request);
+  if (!form.isConnected || !dialog.open) return;
+  const files = Object.entries(plan.changes);
+  modal(
+    "Confirm onboarding from disk",
+    "<p>Tenet will manage this folder directly.</p><pre>" +
+      esc(w.path) +
+      "</pre><p>" +
+      files.length +
+      " files will change. The existing project record will be archived. Original Markdown will be backed up in Tenet. Code and unlisted files stay in place.</p>" +
+      files
+        .map(
+          ([name, patch]) =>
+            "<details><summary>" +
+            esc(name) +
+            "</summary>" +
+            diff(patch, "On disk", "New version") +
+            "</details>",
+        )
+        .join("") +
+      (plan.untouched.length
+        ? "<details><summary>Other files kept on disk</summary><pre>" +
+          esc(plan.untouched.join("\n")) +
+          "</pre></details>"
+        : ""),
+    files.length ? "Back up and apply changes" : "Finish onboarding",
+    async () => {
+      let result;
+      try {
+        result = await api("resetProject", { ...request, token: plan.token });
+      } catch (error) {
+        if (!error.message.includes("Source changed")) throw error;
+        importStep(0);
+        $("#importStatus").textContent =
+          "A source document changed. Choose Rescan current folder to restart from the latest files.";
+        return;
+      }
+      clearWizard();
+      page = "Process";
+      resetFlow();
+      apply(result);
+      toast("Project rebuilt · Connected to the selected folder");
+    },
+    btn("backToReset", "Back to review", "arrow-left"),
+  );
+  dialog.querySelector('[data-act="backToReset"]').onclick = (e) => {
+    e.stopPropagation();
+    importStep(5);
+  };
+}
 function resetAnalysis(w, result) {
   guidePane = "map";
   for (const k of [
@@ -473,7 +576,8 @@ async function monitorImport(w, launch = false) {
       if (state.state === "running") {
         status.textContent =
           (lost ? "Reconnected. " : "") +
-          "Checking scope, ownership and conflicts, then drafting the process, team, rules and project brief.";
+          (state.progress ||
+            "Checking scope, ownership and conflicts, then drafting the process, team, rules and project brief.");
         lost = false;
         await new Promise((resolve) => setTimeout(resolve, 2000));
         if (!dialog.open || !status.isConnected) return;
@@ -660,7 +764,7 @@ function comparisonBar(w) {
   return `<div class="comparisonBar"><div role="group" aria-label="Compare with source">
   <button type="button" data-version="draft" aria-pressed="true">${manual ? "Draft" : "Optimized"}</button>
   <button type="button" data-version="original" aria-pressed="false">Original</button></div>
-  <span role="status">${manual ? "Starter draft with your edits" : w.step === 5 ? "Preview of the new copy" : "Proposed version with your edits"}</span></div>`;
+  <span role="status">${manual ? "Starter draft with your edits" : w.step === 5 ? (w.reset ? "Preview of proposed documents" : "Preview of the new copy") : "Proposed version with your edits"}</span></div>`;
 }
 
 function wireComparison(form, w) {

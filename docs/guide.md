@@ -153,3 +153,15 @@ History lists recorded changes. Expand a revision and choose Compare version whe
 Review every proposed replacement, especially if the agent already edited live files. Tenet keeps newer live references when the copy still matches the imported original. Other differences show the approved copy replacing the live text. Cancel if a change would lose work. Resolve outside edits before connecting. Files outside the tracked set shown in the comparison stay in place and may still contain instructions.
 
 Approve the switch once. Tenet backs up replaced originals under `.live-backups` in its storage directory. **Live folder** shows the destination and backup location. Future approved saves, restores and scans use that path directly. The copy stays on disk and stops receiving saves. A missing live folder stops access until the path is restored. Keep the checkout available and back up both the checkout and Tenet storage. After linking, use **Team → Align docs** and have the agent reread the approved files there.
+
+## Reset from disk or remove a project
+
+When the live folder and Tenet disagree, open the project selector and choose **Reset from disk** under the current project. There is no need to approve the stale copy or resolve pending edits first.
+
+1. Check the path against your agent’s checkout. A linked project uses its live folder. An unlinked import suggests its original source when known. For older imports enter the absolute path yourself.
+2. Scan and review the Markdown inventory. Select which references to send for AI analysis. Large selections can use multiple AI requests. The final audit may use verified excerpts and miss details. Compare proposals against **Original**.
+3. Choose **Audit and draft with Codex** to re-optimize. Manual setup starts from a solo template. Review the process, team, rules and documents. If source documents change during review, return to Inventory and choose **Rescan current folder** to replace the draft.
+4. Choose **Compare with disk**. Review the path and every proposed replacement. Until you confirm, the current project stays registered and the source remains untouched.
+5. **Back up and apply changes** saves the scanned Markdown under `.live-backups`, archives the previous Tenet record under `.retired` and begins a new project history managing the selected folder directly. Previous drafts, inactive stacks and audit selections stay with the old identity. Files outside the changes stay in place, including documents classified as Archive. Code and Git history stay untouched.
+
+**Remove from Tenet** stops managing the folder and places the registration in `.removed`. It keeps the files, working copies, backups, earlier versions and local browser data. This is not a data purge. Choose **Removed projects** and select a folder to run fresh onboarding. Removing the last project leaves an empty project list.

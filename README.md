@@ -93,6 +93,8 @@ Map owners, decisions, failure paths and handoffs. Check for disconnected steps 
 4. **Create a working copy.** Tenet leaves the source folder untouched and archives the original Markdown inside the new copy.
 5. **Connect the live folder** if your agent works in the original checkout. Choose **Copy only · Link live → Connect live folder**, compare the files and approve the switch. Future saves go directly to that checkout.
 
+If your live files and Tenet disagree, use **Projects → Reset from disk** to [restart onboarding from current documents](docs/guide.md#reset-from-disk-or-remove-a-project). **Remove from Tenet** releases a folder and keeps its files.
+
 In **Inventory**, choose **Solo** for one AI agent. Automatic detection defaults to solo unless the selected rewrite documents support an active team. Human decision makers and occasional helpers belong in the instructions. To revise an existing multi-agent draft, open **Team → Draft solo setup with AI**, review the related changes and apply them to the draft.
 
 <details>

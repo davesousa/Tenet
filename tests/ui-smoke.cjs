@@ -588,6 +588,59 @@ http.serve_forever()
     assert.deepEqual(await page.evaluate(() => Object.keys(s.pending)), [
       "note.md",
     ]);
+    const oldProject = await page.evaluate(() => s.id);
+    await action("projects");
+    await action("restartProject");
+    assert.equal(await page.inputValue("dialog [name=path]"), source);
+    await submit();
+    await page.locator(".docChoice").filter({ hasText: "note.md" }).waitFor();
+    await action("manual");
+    for (const name of ["Team", "Rules", "Documents", "Review"]) {
+      await page.getByRole("button", { name: "Continue to " + name }).click();
+    }
+    await page.getByRole("button", { name: "Compare with disk" }).click();
+    await title("Confirm onboarding from disk");
+    assert.equal(await page.evaluate(() => s.id), oldProject);
+    await submit();
+    await closed();
+    const resetId = await page.evaluate(() => s.id);
+    assert.notEqual(resetId, oldProject);
+    assert.equal(await page.evaluate(() => s.live), source);
+    const liveText = fs.readFileSync(brief, "utf8");
+    await action("projects");
+    await action("removeProject");
+    await submit();
+    await closed();
+    assert.equal(fs.readFileSync(brief, "utf8"), liveText);
+    await action("projects");
+    await action("removed");
+    await action("readd:" + resetId);
+    assert.equal(await page.inputValue("dialog [name=path]"), source);
+    await page.keyboard.press("Escape");
+    for (
+      let remaining = 5;
+      remaining > 0 && !(await page.evaluate(() => s.empty));
+      remaining--
+    ) {
+      await action("projects");
+      await action("removeProject");
+      await submit();
+      await closed();
+    }
+    await page.reload();
+    await page.getByText("No active projects").waitFor();
+    await action("removed");
+    await action("readd:" + resetId);
+    await submit();
+    await action("manual");
+    for (const name of ["Team", "Rules", "Documents", "Review"]) {
+      await page.getByRole("button", { name: "Continue to " + name }).click();
+    }
+    await page.getByRole("button", { name: "Compare with disk" }).click();
+    await title("Confirm onboarding from disk");
+    await submit();
+    await closed();
+    assert.equal(await page.evaluate(() => s.live), source);
     assert.deepEqual(errors, []);
     console.log("Tenet UI smoke passed");
   } finally {

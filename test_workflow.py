@@ -1,4 +1,5 @@
 import tempfile
+import json
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -178,6 +179,137 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual((folder / "README.md").read_text(), "Pending reference")
         self.assertEqual((folder / "note.md").read_text(), "New pending note")
         self.assertEqual(saved["flow"][0]["title"], "Aligned")
+
+    def restart(self, state, removed=False):
+        args = dict(
+            path=str(self.src),
+            reset=dict(id=state["id"], removed=removed),
+            name="Fresh",
+            include=["README.md"],
+        )
+        inventory = server.api(dict(action="inspect", **args))
+        args.update(
+            digest=inventory["digest"],
+            modes={d["file"]: d["mode"] for d in inventory["docs"]},
+        )
+        args["p"] = server.api(dict(action="prepare", **args))["p"]
+        args["preview"] = server.api(dict(action="preview", **args))
+        plan = server.api(dict(action="resetPreview", **args))
+        return dict(action="resetProject", token=plan["token"], **args)
+
+    def test_reset_reads_current_folder_and_protects_new_changes(self):
+        state = self.finish()
+        old = Path(state["path"])
+        (self.src / "README.md").write_bytes(b"Current brief\r\n")
+        (self.src / "new.md").write_text("Keep this")
+        request = self.restart(state)
+        self.assertEqual(request["p"]["prd"], "Current brief\n")
+        self.assertIn("new.md", request["modes"])
+        self.assertEqual((self.src / "AGENTS.md").read_bytes(), b"No delegation.\r\n")
+        (self.src / "new.md").write_text("Changed after preview")
+        with self.assertRaisesRegex(ValueError, "Source changed"):
+            server.api(request)
+        self.assertEqual(
+            server.api(dict(action="load", id=state["id"]))["path"], str(old)
+        )
+        request = self.restart(state)
+        (self.src / "main.py").write_text("# current code")
+        fresh = server.api(request)
+        self.assertEqual(fresh["path"], str(self.src))
+        self.assertEqual(fresh["docs"]["new.md"], "Changed after preview")
+        self.assertEqual((self.src / "main.py").read_text(), "# current code")
+        self.assertEqual(
+            (Path(fresh["backup"]) / "README.md").read_bytes(), b"Current brief\r\n"
+        )
+        self.assertEqual((old / "README.md").read_text(), "Test app\n")
+        self.assertNotIn(state["id"], fresh["projects"])
+        self.assertFalse(fresh["pending"])
+
+    def test_remove_last_and_readd_live_with_fresh_identity(self):
+        state = self.finish()
+        args = dict(id=state["id"], rev=state["rev"], path=str(self.src))
+        preview = server.api(dict(action="linkPreview", **args))
+        linked = server.api(dict(action="linkLive", token=preview["token"], **args))
+        (self.src / "AGENTS.md").write_text("Outside edits")
+        server.api(dict(action="removeProject", id=linked["id"], rev=linked["rev"]))
+        self.assertTrue(server.api(dict(action="load"))["empty"])
+        self.assertEqual((self.src / "AGENTS.md").read_text(), "Outside edits")
+        self.assertEqual(
+            server.api(dict(action="removedProjects"))[0]["id"], state["id"]
+        )
+        fresh = server.api(self.restart(linked, True))
+        self.assertNotEqual(fresh["id"], linked["id"])
+        self.assertEqual(server.api(dict(action="removedProjects")), [])
+        self.assertEqual(
+            (Path(fresh["backup"]) / "AGENTS.md").read_text(), "Outside edits"
+        )
+
+    def test_reset_write_failure_keeps_old_registration_and_originals(self):
+        state = self.finish()
+        request = self.restart(state)
+        real = server.atomic
+
+        def fail(file, text):
+            if file.parent.name == ".state":
+                raise OSError("disk full")
+            real(file, text)
+
+        with patch.object(server, "atomic", fail), self.assertRaises(OSError):
+            server.api(request)
+        self.assertEqual((self.src / "AGENTS.md").read_bytes(), b"No delegation.\r\n")
+        self.assertFalse((self.src / "HANDOFF.md").exists())
+        self.assertEqual(
+            server.api(dict(action="load", id=state["id"]))["path"], state["path"]
+        )
+
+    def test_large_selection_audits_all_parts_and_checks_quotes(self):
+        sources = {
+            "AGENTS.md": "Current role",
+            "guide.md": "before " + ("alpha beta " * 40000) + " after",
+        }
+        seen = []
+
+        def answer(prompt, schema):
+            text = json.loads(prompt.splitlines()[-1])["files"]["guide.md"]
+            seen.append(text)
+            return json.dumps(
+                {
+                    "passages": [
+                        {"file": "guide.md", "quote": text[:18]},
+                        {"file": "guide.md", "quote": "invented"},
+                    ]
+                }
+            )
+
+        evidence = onboard.audit_sources(sources, ["AGENTS.md"], answer)
+        self.assertGreater(len(seen), 2)
+        self.assertEqual("".join(seen), sources["guide.md"])
+        self.assertEqual(evidence["AGENTS.md"], "Current role")
+        self.assertNotIn("invented", evidence["guide.md"])
+        self.assertIn("before", evidence["guide.md"])
+
+    def test_created_project_reset_can_only_open_own_storage_directory(self):
+        state = server.api(
+            dict(
+                action="create",
+                name="Direct",
+                goal="Test",
+                audience="Everyone",
+                size="Solo",
+            )
+        )
+        self.src = Path(state["path"])
+        with self.assertRaises(ValueError):
+            server.api(
+                dict(
+                    action="inspect",
+                    path=str(server.ROOT / ".state"),
+                    reset=dict(id=state["id"]),
+                )
+            )
+        rebuilt = server.api(self.restart(state))
+        self.assertEqual(rebuilt["path"], state["path"])
+        self.assertEqual(rebuilt["rev"], 1)
 
     def test_import_keeps_people_and_optional_helpers_out_of_team(self):
         source = (

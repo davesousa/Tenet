@@ -230,16 +230,36 @@ def allowed(path):
     return not path.is_symlink() and not path.is_junction() and path.resolve() == path
 
 
-def inventory(raw, root):
+def reset_record(root, reset):
+    key = reset["id"]
+    if not re.fullmatch("[a-f0-9]{32}", key):
+        raise ValueError("Invalid project.")
+    index = root / (".removed" if reset.get("removed") else ".state") / (key + ".json")
+    if not index.is_file():
+        raise ValueError("Project changed. Start onboarding again.")
+    return index, json.loads(index.read_bytes())
+
+
+def inventory(raw, root, reset=None):
     if not raw.strip() or not Path(raw).is_absolute():
         raise ValueError("Enter the full path to an existing project.")
     src = Path(raw).resolve(strict=True)
+    internal = False
+    if reset:
+        _, old = reset_record(root, reset)
+        internal = (
+            src == root / old["folder"]
+            and src.parent == root
+            and not src.name.startswith(".")
+        )
+        if old.get("live") and not reset.get("removed") and src != Path(old["live"]):
+            raise ValueError("Reset must use the connected live folder.")
     if (
         not src.is_dir()
         or src == Path(src.anchor)
         or src == root
         or src in root.parents
-        or root in src.parents
+        or (root in src.parents and not internal)
     ):
         raise ValueError("Choose a project folder outside the Tenet storage directory.")
     files = []
@@ -264,6 +284,8 @@ def inventory(raw, root):
             if path.is_symlink() or path.is_junction() or not path.is_file():
                 skipped.append(rel)
                 continue
+            if reset and path.suffix.lower() not in (".md", ".markdown", ".mdx"):
+                continue
             stat = path.stat()
             size += stat.st_size
             fingerprint.update(
@@ -287,8 +309,8 @@ def inventory(raw, root):
     return src, files, docs, skipped, size, fingerprint.hexdigest()
 
 
-def inspect(raw, root):
-    src, files, docs, skipped, size, digest = inventory(raw, root)
+def inspect(raw, root, reset=None):
+    src, files, docs, skipped, size, digest = inventory(raw, root, reset)
     issues = []
     rows = []
     seen = {}
@@ -389,6 +411,7 @@ def inspect(raw, root):
         )
     return dict(
         name=src.name,
+        path=str(src),
         files=len(files),
         size=size,
         docs=rows,
@@ -399,7 +422,7 @@ def inspect(raw, root):
 
 
 def sources(b, root):
-    result = inventory(b["path"], root)
+    result = inventory(b["path"], root, b.get("reset"))
     _, _, docs, _, _, digest = result
     modes = b["modes"]
     if digest != b["digest"] or set(modes) != set(docs):

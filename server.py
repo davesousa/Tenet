@@ -355,8 +355,12 @@ def record(s, title, changes):
     atomic(ROOT / ".state" / (s["id"] + ".json"), json.dumps(s, ensure_ascii=False))
 
 
+def folder_path(s):
+    return Path(s["live"]) if s.get("live") else ROOT / s["folder"]
+
+
 def folder(s):
-    path = Path(s["live"]) if s.get("live") else ROOT / s["folder"]
+    path = folder_path(s)
     check(
         path.resolve() == path and path.is_dir(),
         "Project directory moved or unavailable.",
@@ -480,6 +484,93 @@ def link_live(s, b, states):
         raw,
         lambda: record(s, "Linked live project folder", changes),
     )
+
+
+def retire(index, bucket=".removed"):
+    dest = ROOT / bucket / index.name
+    dest.parent.mkdir(exist_ok=True)
+    check(not dest.exists(), "Project already removed.")
+    index.rename(dest)
+    return dest
+
+
+def reset_project(b, states, docs):
+    reset = b["reset"]
+    index, old = workflow.reset_record(ROOT, reset)
+    src, _, originals, *_ = workflow.sources(b, ROOT)
+    check(str(src) == b["path"], "Use the exact resolved folder path: " + str(src))
+    for state in states:
+        if state == index:
+            continue
+        other = folder_path(json.loads(state.read_bytes()))
+        check(
+            other != src and other not in src.parents and src not in other.parents,
+            "Another active project manages this folder. Reset that project instead.",
+        )
+    # Always rebuild from disk, never merge stale copy text into the new project.
+    before = {f: originals[f] for f in docs if f in originals}
+    changes = diffs(before, docs)
+    token = hashlib.sha256(
+        json.dumps(
+            [reset, old["rev"], str(src), b["digest"], b["modes"], b["p"], docs],
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+    untouched = sorted(set(originals) - set(docs))
+    if b["action"] == "resetPreview":
+        return dict(changes=changes, token=token, untouched=untouched)
+    check(b.get("token") == token, "The project changed. Review the reset again.")
+    key = uuid.uuid4().hex
+    backup = ROOT / ".live-backups" / key / "originals"
+    expected = {}
+    for name in originals.keys() | docs.keys():
+        target = src / name
+        check(
+            target.resolve() == target
+            and not target.is_symlink()
+            and (not target.exists() or name in originals),
+            f"Cannot write through a link or excluded path: {name}",
+        )
+        raw = target.read_bytes() if name in originals else None
+        expected[name] = raw
+        if raw is not None:
+            check(
+                raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+                == originals[name],
+                "Source changed. Rescan before continuing.",
+            )
+            dest = backup / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(raw)
+    # Reject changes made while the original files were being backed up.
+    workflow.sources(b, ROOT)
+    docs.update({f: originals[f] for f in b["p"]["references"] if f not in docs})
+    s = dict(
+        id=key,
+        folder=old["folder"],
+        live=str(src),
+        source=str(src),
+        backup=str(backup),
+        archive=b["modes"],
+        unmanaged=sorted(set(originals) - set(docs)),
+        p=b["p"],
+        rev=0,
+        history=[],
+        docs=docs,
+        observed=docs.copy(),
+        sample=False,
+    )
+
+    def commit():
+        archived = retire(index, ".retired")
+        try:
+            record(s, "Restarted onboarding from disk", changes)
+        except Exception:
+            archived.rename(index)
+            raise
+
+    write_set(src, {f: docs[f] for f in changes}, expected, commit)
+    return s
 
 
 def create(p, imported=None):
@@ -756,13 +847,14 @@ def api(b):
             root,
             b,
             atomic,
-            lambda: (
+            lambda progress: (
                 onboard.original_view(b, root, ask)
                 if b.get("mapOriginal")
                 else onboard.guide(b, root, ask, render, diffs)
                 if b.get("guide")
-                else onboard.prepare(b, root, ask, starter)
+                else onboard.prepare(b, root, ask, starter, progress)
             ),
+            report_progress=True,
         )
     if action == "catalog":
         return catalog()
@@ -777,7 +869,7 @@ def api(b):
             )
         }
     if action == "inspect":
-        return workflow.inspect(b["path"], ROOT)
+        return workflow.inspect(b["path"], ROOT, b.get("reset"))
     if action == "originalView":
         return onboard.original_view(b, ROOT)
     if action == "readSource":
@@ -785,7 +877,7 @@ def api(b):
         return {"body": docs[b["file"]]}
     if action == "prepare":
         return onboard.prepare(b, ROOT, ask, starter)
-    if action in ("preview", "import"):
+    if action in ("preview", "import", "resetPreview", "resetProject"):
         p = b["p"]
         p["process"] = workflow.process_text(p["flow"])
         docs = render(p)
@@ -817,11 +909,41 @@ def api(b):
         if action == "library":
             return stacks.library(ROOT)
         states = list((ROOT / ".state").glob("*.json"))
-        if action == "import":
+        if action == "removedProjects":
+            rows = []
+            for index in (ROOT / ".removed").glob("*.json"):
+                old = json.loads(index.read_bytes())
+                rows.append(
+                    dict(
+                        id=old["id"],
+                        name=old["p"]["name"],
+                        path=old.get("live")
+                        or old.get("source")
+                        or ("" if "archive" in old else str(folder_path(old))),
+                    )
+                )
+            return rows
+        if action == "removeProject":
+            index, old = workflow.reset_record(ROOT, dict(id=b["id"]))
+            check(
+                old["rev"] == b["rev"], "Project changed. Refresh before removing it."
+            )
+            retire(index)
+            return dict(next=next((x.stem for x in states if x != index), None))
+        if action in ("resetPreview", "resetProject"):
+            check(b.get("reset"), "Missing reset project.")
+            s = reset_project(b, states, docs)
+            if action == "resetPreview":
+                return s
+        elif action == "import":
+            check(not b.get("reset"), "Review the reset before continuing.")
             s = create(p, (src, files, originals, b["modes"], edits))
         elif action == "create":
             s = create(starter(b["name"], b["goal"], b["audience"], b["size"]))
         elif not states:
+            if any((ROOT / ".removed").glob("*.json")):
+                check(action == "load", "This project was removed.")
+                return dict(empty=True, id="", rev=0, projects={}, p={}, pending={})
             s = create(
                 starter(
                     "Atlas",
