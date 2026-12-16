@@ -145,18 +145,143 @@ function nameStack(source, row) {
       }),
   );
 }
+function alignmentExclusions() {
+  const files = Object.keys(s.pending);
+  if (!files.length) return "";
+  return (
+    "<details><summary>" +
+    files.length +
+    " outside " +
+    (files.length === 1 ? "change stays" : "changes stay") +
+    " pending</summary><p>These files are excluded from this review and won’t be overwritten. Review them separately if they contain team instructions.</p><pre>" +
+    esc(files.join("\n")) +
+    "</pre></details>"
+  );
+}
+
+function reviewAlignmentConflict(row, draftRequest, clarification) {
+  const files = s.alignmentConflicts,
+    file = files[0];
+  const generated = ["AGENTS.md", "HANDOFF.md", "docs/TEAM.md"].includes(file);
+  const canAccept = !generated && !!s.observed[file]?.trim();
+  const resume = () => activateStack(row, draftRequest, clarification);
+  const confirmChoice = (accept) => {
+    modal(
+      accept ? "Use the file on disk?" : "Replace the file on disk?",
+      "<h3>" +
+        esc(file) +
+        "</h3><p>" +
+        (accept
+          ? "Approve all outside edits as the new starting point for alignment."
+          : "This writes Tenet’s approved version to the project folder. Any outside edits to this file will be lost.") +
+        "</p>" +
+        diff(s.pending[file], "Approved", "On disk"),
+      accept ? "Approve and continue" : "Restore and continue",
+      async () => {
+        const state = await api("resolve", { file, accept });
+        s = state;
+        renderRail();
+        paint();
+        await resume();
+      },
+    );
+  };
+  modal(
+    "Review before alignment",
+    "<p>" +
+      files.length +
+      " core " +
+      (files.length === 1 ? "file differs" : "files differ") +
+      " from Tenet’s approved version. Decide which text to use before preparing team changes.</p>" +
+      "<h3>" +
+      esc(file) +
+      "</h3><small>" +
+      esc(s.path) +
+      "</small>" +
+      diff(s.pending[file], "Approved", "On disk") +
+      (generated
+        ? "<p>Tenet generates this file. If you need the outside edits, cancel and save a copy before restoring. Then update the corresponding settings in Tenet.</p>"
+        : !canAccept
+          ? "<p>This required file is missing or empty. Restore it here or repair it in your project and rescan.</p>"
+          : "<p>Use the file on disk to keep the external edits, or restore Tenet’s approved version. You’ll confirm before either decision takes effect.</p>") +
+      (files.length > 1
+        ? "<p>Next · " + esc(files.slice(1).join(", ")) + "</p>"
+        : "<p>Next · Return to " + esc(row.name) + " for alignment.</p>") +
+      '<div class="actions">' +
+      btn("alignmentRescan", "Rescan", "refresh-cw") +
+      btn("alignmentRestore", "Restore approved version") +
+      (canAccept
+        ? btn("alignmentAccept", "Use file on disk", "check", "primary")
+        : "") +
+      "</div>",
+  );
+  dialog.querySelector(".actions").onclick = async (event) => {
+    const key = event.target.closest("button")?.dataset.act;
+    if (!key) return;
+    event.stopPropagation();
+    try {
+      if (key === "alignmentRescan") return await resume();
+      confirmChoice(key === "alignmentAccept");
+    } catch (e) {
+      dialog.querySelector("#error").textContent = e.message;
+    }
+  };
+}
+
 async function activateStack(row, draftRequest = null, clarification = "") {
   const op = {
     op: "activate",
     key: row.id,
+    ...draftRequest,
     id: s.id,
     rev: s.rev,
-    ...draftRequest,
   };
+  const preflight = async (reuse = false) => {
+    const fresh = await api("load", { id: op.id });
+    if (s.id !== op.id || !sameTeamData(fresh.p, s.p) || fresh.path !== s.path)
+      throw Error(
+        "The approved project changed. Refresh and review the team again.",
+      );
+    const scopeChanged =
+      reuse &&
+      (!sameTeamData(fresh.docs, s.docs) ||
+        Object.keys(s.docs).some(
+          (file) => file in s.pending !== file in fresh.pending,
+        ));
+    if (fresh.rev !== s.rev) {
+      s = fresh;
+      renderRail();
+      paint();
+    }
+    op.rev = s.rev;
+    if (s.alignmentConflicts?.length) {
+      reviewAlignmentConflict(row, draftRequest, clarification);
+      return false;
+    }
+    if (scopeChanged) {
+      modal(
+        "Review scope changed",
+        "<p>A tracked document changed during alignment. Check the updated file list before preparing a new proposal.</p>",
+        "Check scope",
+        () => activateStack(row, draftRequest, clarification),
+      );
+      return false;
+    }
+    return true;
+  };
+  if (!(await preflight())) return;
   const current = activeStack().id === row.id;
 
   const review = async (edits, questions = [], parts = 1) => {
-    const preview = await api("stackPreview", { ...op, edits });
+    if (s.rev !== op.rev) throw Error("Project changed. Review again.");
+    let preview;
+    try {
+      preview = await api("stackPreview", { ...op, edits });
+    } catch (error) {
+      if (!error.message.includes("Files changed")) throw error;
+      if (!(await preflight(true))) return;
+      preview = await api("stackPreview", { ...op, edits });
+    }
     if (s.id !== op.id || s.rev !== op.rev)
       throw Error("Project changed. Review again.");
     const rows = Object.entries(preview.changes);
@@ -165,12 +290,13 @@ async function activateStack(row, draftRequest = null, clarification = "") {
     modal(
       "Review " + row.name,
       destination() +
+        alignmentExclusions() +
         (draftRequest ? roleDiff(stackTeam(), draftRequest.team) : "") +
         "<p>" +
         (edits
           ? parts > 1
             ? "Review complete · All " + parts + " parts combined below."
-            : "AI reviewed the tracked documents."
+            : "AI reviewed the included documents."
           : "Local check only. Prose and rules were not rewritten.") +
         " Running chats need to reread the files.</p>" +
         issues.map((t) => '<p class="warn">' + esc(t) + "</p>").join("") +
@@ -207,6 +333,7 @@ async function activateStack(row, draftRequest = null, clarification = "") {
             : "Activate and save files",
       async (data) => {
         if (blocked) return activateStack(row, draftRequest, data.feedback);
+        if (!(await preflight(true))) return;
         const request = {
           ...op,
           edits,
@@ -226,13 +353,18 @@ async function activateStack(row, draftRequest = null, clarification = "") {
   modal(
     current ? "Align project documents" : "Activate " + row.name + "?",
     destination() +
+      alignmentExclusions() +
       (clarification ? "<p>" + esc(clarification) + "</p>" : "") +
-      "<p>Check every process, rule, brief and tracked reference against " +
+      "<p>Check every process, rule, brief and included reference against " +
       esc(row.name) +
       ". Review the exact edits before anything is saved.</p>" +
       (s.codex
         ? "<p>AI review sends these documents and the selected team to your Codex account. Large projects use multiple requests. You review all changes together.</p><details><summary>Documents in scope</summary><pre>" +
-          esc(Object.keys(s.docs).join("\n")) +
+          esc(
+            Object.keys(s.docs)
+              .filter((f) => !(f in s.pending))
+              .join("\n"),
+          ) +
           "</pre></details>"
         : "<p>Codex unavailable. Local mode updates generated files and known process owners only.</p>"),
     s.codex ? "Prepare aligned changes" : "Preview local changes",
@@ -257,6 +389,16 @@ async function activateStack(row, draftRequest = null, clarification = "") {
               state.result.parts,
             );
           } catch (e) {
+            if (
+              e.message.includes("Files changed") ||
+              e.message.includes("pending changes")
+            ) {
+              try {
+                return await activateStack(row, draftRequest, clarification);
+              } catch (error) {
+                e = error;
+              }
+            }
             modal(
               "Could not align documents",
               "<p>" + esc(e.message) + "</p><p>No changes saved.</p>",

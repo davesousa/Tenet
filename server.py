@@ -883,16 +883,21 @@ def api(b):
                         b["op"] == "activate" or updated["team"] != s["p"]["team"]
                     )
                     if active_change:
+                        managed = render(s["p"])
                         if (
                             b["op"] == "activate"
                             or action == "alignTeam"
                             or b.get("edits")
                         ):
+                            conflicts = sorted(set(managed).intersection(pending))
                             check(
-                                not pending,
-                                "Resolve pending changes in Review before aligning the team.",
+                                not conflicts,
+                                "Review pending changes to "
+                                + ", ".join(conflicts)
+                                + " before aligning the team.",
                             )
-                        managed = render(s["p"])
+                        # Outside edits stay pending and cannot become AI input or patch targets.
+                        scope = set(managed).union(pending)
                         if action == "alignTeam":
                             return import_jobs.handle(
                                 ROOT,
@@ -901,7 +906,7 @@ def api(b):
                                 lambda progress: alignment.prepare(
                                     s,
                                     updated,
-                                    managed,
+                                    scope,
                                     ask=ask,
                                     feedback=b.get("feedback", ""),
                                     progress=progress,
@@ -909,7 +914,7 @@ def api(b):
                                 report_progress=True,
                             )
                         updated, refs = alignment.prepare(
-                            s, updated, managed, b.get("edits", [])
+                            s, updated, scope, b.get("edits", [])
                         )
                     updates = {**project_updates(s, updated), **refs}
                     changes = diffs(s["docs"], {**s["docs"], **updates})
@@ -1039,6 +1044,7 @@ def api(b):
                 flow=processes.collection(s["p"])[0]["flow"],
                 path=str(folder(s)),
                 pending=pending,
+                alignmentConflicts=sorted(set(render(s["p"])).intersection(pending)),
                 startupOption=FOCUSED_STARTUP
                 if DEFAULT_STARTUP in s["docs"].get("HANDOFF.md", "")
                 else None,

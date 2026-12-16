@@ -141,6 +141,44 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(restored["docs"], state["docs"])
         self.assertEqual((self.src / "README.md").read_bytes(), b"Test app\r\n")
 
+    def test_pending_reference_and_new_note_stay_outside_alignment(self):
+        state = self.finish()
+        folder = Path(state["path"])
+        (folder / "README.md").write_text("Pending reference")
+        (folder / "note.md").write_text("New pending note")
+        state = server.api(dict(action="load", id=state["id"]))
+        self.assertEqual(state["alignmentConflicts"], [])
+        args = dict(id=state["id"], rev=state["rev"], op="activate", key="main")
+        with self.assertRaisesRegex(ValueError, "Unknown team reference"):
+            server.api(
+                dict(
+                    action="stackPreview",
+                    edits=[
+                        dict(
+                            field="reference/README.md",
+                            before="Test app",
+                            after="Overwrite",
+                        )
+                    ],
+                    **args,
+                )
+            )
+        edits = [
+            dict(
+                field="workflow/1/step/1/title",
+                before=state["flow"][0]["title"],
+                after="Aligned",
+            )
+        ]
+        preview = server.api(dict(action="stackPreview", edits=edits, **args))
+        saved = server.api(
+            dict(action="stack", edits=edits, preview=preview["digest"], **args)
+        )
+        self.assertEqual(saved["pending"], state["pending"])
+        self.assertEqual((folder / "README.md").read_text(), "Pending reference")
+        self.assertEqual((folder / "note.md").read_text(), "New pending note")
+        self.assertEqual(saved["flow"][0]["title"], "Aligned")
+
     def test_import_keeps_people_and_optional_helpers_out_of_team(self):
         source = (
             "Owner | Sam decides goals.\nAgent handles work.\nUse a Scout when helpful."

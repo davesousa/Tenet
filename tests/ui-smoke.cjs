@@ -532,8 +532,20 @@ http.serve_forever()
       .waitFor();
     assert(fs.existsSync(path.join(source, "AGENTS.md")));
     await action("page:Team");
+    const brief = path.join(source, "docs", "PRD.md");
+    fs.appendFileSync(brief, "\nKeep this outside edit.\n");
+    fs.writeFileSync(path.join(source, "note.md"), "Unrelated note");
     await action("stackActivate:main");
+    await title("Review before alignment");
+    assert.match(await page.innerText("dialog"), /Keep this outside edit/);
+    await action("alignmentAccept");
+    await title("Use the file on disk?");
+    await submit();
     await title("Align project documents");
+    assert.match(
+      await page.innerText("dialog"),
+      /1 outside change stays pending/,
+    );
     if (await page.locator('[data-act="localStack"]').count())
       await action("localStack");
     else await submit();
@@ -546,6 +558,7 @@ http.serve_forever()
     await page.route("**/api", async (route) => {
       const body = route.request().postDataJSON();
       if (body.action !== "alignTeam") return route.continue();
+      fs.appendFileSync(path.join(source, "note.md"), " changed during review");
       return route.fulfill({
         json: {
           state: "ready",
@@ -571,6 +584,10 @@ http.serve_forever()
       fs.readFileSync(path.join(source, "docs", "PROCESS.md"), "utf8"),
       /Aligned intake/,
     );
+    assert.match(fs.readFileSync(brief, "utf8"), /Keep this outside edit/);
+    assert.deepEqual(await page.evaluate(() => Object.keys(s.pending)), [
+      "note.md",
+    ]);
     assert.deepEqual(errors, []);
     console.log("Tenet UI smoke passed");
   } finally {
