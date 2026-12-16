@@ -286,6 +286,18 @@ function ask(file, audit) {
   }
   display();
 }
+function proposalProblem(file, value) {
+  if (!value) return "Enter replacement wording or choose Remove.";
+  if (/[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]/.test(value))
+    return "Remove line breaks from the proposed wording. Text can wrap automatically.";
+  if (file !== "docs/RULES.md") return "";
+  const parts = /^- \[([^\]]+)\] (.+?) — (.+)$/.exec(value);
+  if (!parts || parts.slice(1).some((x) => !x.trim()))
+    return "Use the format - [Scope] Rule — Reason. Include the brackets and the long dash before the reason.";
+  if ([...parts[1]].length > 249)
+    return "Shorten the scope inside brackets to 249 characters or fewer.";
+  return "";
+}
 function showReview(r, request, turn, persist, audit) {
   const { file, recommendation, line } = r;
   const source = s.observed[file] || "",
@@ -380,7 +392,15 @@ function showReview(r, request, turn, persist, audit) {
       "</div>";
     $("#replacement").hidden = choice !== "edit";
     const revision = proposed();
+    const issue =
+      choice === "edit" ? proposalProblem(file, replacement.value.trim()) : "";
     $("#effect").innerHTML =
+      (issue ? '<p class="warn" role="alert">' + esc(issue) + "</p>" : "") +
+      (choice !== "keep" || pending
+        ? "<p>Approval updates only <strong>" +
+          esc(file) +
+          "</strong>. Any changes described for other files require separate review.</p>"
+        : "") +
       (choice === "remove" ? "<p>This line will be removed.</p>" : "") +
       (pending
         ? '<p class="warn">External edits are already on disk. Approval accepts every pending change in this file, including lines outside this proposal.</p><details open><summary>Final file · ' +
@@ -408,9 +428,7 @@ function showReview(r, request, turn, persist, audit) {
     approve.disabled =
       !!feedback.value.trim() ||
       (choice === "edit" &&
-        (!replacement.value.trim() ||
-          replacement.value.trim().includes("\n") ||
-          (!pending && revision === source)));
+        (issue !== "" || (!pending && revision === source)));
   }
   if (actionable) {
     form.querySelectorAll(".options button").forEach(

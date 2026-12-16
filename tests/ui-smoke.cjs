@@ -396,7 +396,38 @@ http.serve_forever()
       await page.inputValue(".conversation textarea"),
       "Explain these instructions",
     );
-    await page.keyboard.press("Escape");
+    const longRule = "Check each assigned task and integrate the results. "
+      .repeat(7)
+      .trim();
+    const line = "- [Coordination] " + longRule + " — Project scope.";
+    await page.route("**/api", (route) =>
+      route.request().postDataJSON().action === "startChat"
+        ? route.fulfill({
+            json: {
+              state: "ready",
+              result: {
+                recommendation: "edit",
+                file: "docs/RULES.md",
+                line: 3,
+                replacement: line,
+                answer: "Review the rule.",
+                rev: received.rev,
+              },
+            },
+          })
+        : route.continue(),
+    );
+    await action("sendAI");
+    await action("reviewChat");
+    await page.fill("#replacement textarea", "Missing scope");
+    assert.ok(await page.isDisabled("dialog .actions button.primary"));
+    assert.match(await page.innerText("#effect"), /Scope/);
+    await page.fill("#replacement textarea", line);
+    assert.match(await page.innerText("#effect"), /only docs\/RULES.md/);
+    await submit();
+    await closed();
+    assert.equal(await page.evaluate(() => s.p.rules[0].text), longRule);
+    await page.unroute("**/api");
     await action("page:Activity");
     await page.locator(".record summary").first().click();
     await page.locator(".record[open] button").click();

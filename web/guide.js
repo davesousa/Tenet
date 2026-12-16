@@ -262,8 +262,8 @@ function guideEditor() {
   if (step === 3)
     return (
       field("scope", "Scope", n.scope) +
-      field("text", "Rule", n.text, "area", 'maxlength="249"') +
-      field("why", "Reason or source", n.why, "area", 'maxlength="249"') +
+      field("text", "Rule", n.text, "area") +
+      field("why", "Reason or source", n.why, "area") +
       remove
     );
   if (step === 2)

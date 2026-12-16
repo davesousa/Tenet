@@ -197,7 +197,7 @@ single example. Limit findings to the most important 10. Output JSON only.
 team (one root with empty parent, others identify their parent by exact role name), scoped
 rules with short reason/source, and a process. Preserve explicit constraints, role ownership,
 domain references and applicable gates. If delegation is forbidden use a single role.
-Use one line under 240 characters for each rule field. Do not include ']' in scope or spaced
+Keep each rule field on one line and the scope under 250 characters. Do not include ']' in scope or spaced
 em dashes in text. Keep specialist reference docs at their stated paths. Archived files are not
 active requirements. Do not launch work. Keep the result concise.\n"""
         prompt += (

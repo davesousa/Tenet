@@ -192,6 +192,31 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.update(result, "approve", file="AGENTS.md", revision="Unexpected")
 
+    def test_long_rule_approval_round_trips_and_invalid_edits_leave_files_intact(self):
+        original = self.file.read_bytes()
+        lines = self.sample["docs"][server.RULES].split("\n")
+        lines[2] = "- [" + "x" * 250 + "] Test — Example"
+        with self.assertRaisesRegex(ValueError, "Rule 1.*scope"):
+            self.update(
+                self.sample, "approve", file=server.RULES, revision="\n".join(lines)
+            )
+        self.assertEqual(self.file.read_bytes(), original)
+        wording = "Review each assigned part and verify the result. " * 7 + "Report."
+        reason = "Source notes from the checkout review. " * 8 + "Approved."
+        lines[2] = f"- [Coordination] {wording} — {reason}"
+        result = self.update(
+            self.sample, "approve", file=server.RULES, revision="\n".join(lines)
+        )
+        reloaded = server.api(dict(action="load", id=result["id"]))
+        self.assertEqual(
+            reloaded["p"]["rules"][0],
+            dict(scope="Coordination", text=wording, why=reason),
+        )
+        self.assertEqual(server.render(reloaded["p"])[server.RULES], "\n".join(lines))
+        self.assertEqual(
+            reloaded["docs"][server.PROCESS], self.sample["docs"][server.PROCESS]
+        )
+
     def test_model_catalog(self):
         models = server.api({"action": "catalog"})
         self.assertTrue(models["Codex CLI"])

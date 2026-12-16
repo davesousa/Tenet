@@ -196,13 +196,9 @@ def validate(p):
             )
             seen.add(a["parent"])
             a = ids[a["parent"]]
-    for r in p["rules"]:
-        for k in ("scope", "text", "why"):
-            line(r[k])
-        check(
-            "]" not in r["scope"] and " — " not in r["text"],
-            "Choose a shorter scope or remove the spaced em dash from the rule.",
-        )
+    for index, rule in enumerate(p["rules"], 1):
+        error = review.rule_error(rule)
+        check(not error, f"Rule {index}. {error}")
     check(p["prd"].strip() and p["process"].strip())
 
 
@@ -257,6 +253,11 @@ def render(p):
         if "references" in p
         else "Propose durable changes with scope,\nreason and source to the owner in your handoff. Manage these files through Tenet."
     )
+    rule_doc = "\n\n".join(rules) + "\n"
+    check(
+        len(rule_doc.encode()) <= 1000000,
+        "Shorten the rules document to fit within 1 MB.",
+    )
     return {
         "AGENTS.md": f"""# {p["name"]}
 
@@ -269,7 +270,7 @@ Report unavailable capabilities. A role assignment does not grant permission to 
 
 Keep task-specific requests local to the task. {routing}
 {references}""",
-        RULES: "\n\n".join(rules) + "\n",
+        RULES: rule_doc,
         "docs/TEAM.md": "\n\n".join(team) + "\n",
         PRD: p["prd"],
         PROCESS: p["process"],
@@ -478,6 +479,10 @@ def resolve(s, f, accept, revision=None, *, from_chat=False):
             check(current and current.strip(), "Required documents cannot be empty.")
             p = s["p"]
             if f == RULES:
+                check(
+                    len(current.encode()) <= 1000000,
+                    "Shorten the rules document to fit within 1 MB.",
+                )
                 lines = [x for x in current.splitlines() if x.strip()]
                 check(lines.pop(0) == "# Approved rules", "Keep the original heading.")
                 p["rules"] = []
@@ -485,7 +490,7 @@ def resolve(s, f, accept, revision=None, *, from_chat=False):
                     m = re.fullmatch(r"- \[([^\]]+)\] (.+?) — (.+)", line)
                     check(
                         m,
-                        "Use - [Scope] Rule — Reason on each line or restore the file.",
+                        f"Rule {len(p['rules']) + 1}. Use - [Scope] Rule — Reason on a single line.",
                     )
                     p["rules"].append(dict(zip(("scope", "text", "why"), m.groups())))
             else:

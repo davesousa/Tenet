@@ -500,8 +500,8 @@ function rule(id) {
       '<datalist id="scopes"><option>Project</option>' +
       p.team.map((a) => "<option>" + esc(a.name) + "</option>").join("") +
       "</datalist>" +
-      field("text", "Rule", r?.text) +
-      field("why", "Reason or source", r?.why),
+      field("text", "Rule", r?.text, "area") +
+      field("why", "Reason or source", r?.why, "area"),
     "Review changes",
     (data) => {
       p.rules[r ? id : s.p.rules.length] = data;
