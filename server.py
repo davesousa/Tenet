@@ -1,5 +1,6 @@
 import hashlib
 import alignment
+import storage
 import folders
 import processes
 import import_jobs
@@ -494,9 +495,13 @@ def retire(index, bucket=".removed"):
     return dest
 
 
-def reset_project(b, states, docs):
-    reset = b["reset"]
-    index, old = workflow.reset_record(ROOT, reset)
+def onboard_live(b, states, docs):
+    reset = b.get("reset")
+    index, old = (
+        workflow.reset_record(ROOT, reset)
+        if reset
+        else (None, {"rev": 0, "folder": ""})
+    )
     src, _, originals, *_ = workflow.sources(b, ROOT)
     check(str(src) == b["path"], "Use the exact resolved folder path: " + str(src))
     for state in states:
@@ -548,6 +553,7 @@ def reset_project(b, states, docs):
     s = dict(
         id=key,
         folder=old["folder"],
+        docsOnly=True,
         live=str(src),
         source=str(src),
         backup=str(backup),
@@ -562,11 +568,18 @@ def reset_project(b, states, docs):
     )
 
     def commit():
-        archived = retire(index, ".retired")
+        archived = retire(index, ".retired") if index else None
         try:
-            record(s, "Restarted onboarding from disk", changes)
+            record(
+                s,
+                "Restarted onboarding from disk"
+                if reset
+                else "Imported live documents",
+                changes,
+            )
         except Exception:
-            archived.rename(index)
+            if archived:
+                archived.rename(index)
             raise
 
     write_set(src, {f: docs[f] for f in changes}, expected, commit)
@@ -583,7 +596,7 @@ def create(p, imported=None):
     path.mkdir(parents=True)
     if imported:
         source, files, originals, modes, edits = imported
-        workflow.copy_project(source, files, originals, modes, path)
+        workflow.copy_documents(source, originals, modes, path)
         docs.update(edits)
     for sub in () if imported else ("src", "assets", "docs/notes"):
         (path / sub).mkdir(parents=True)
@@ -608,6 +621,7 @@ def create(p, imported=None):
         "sample": False,
     }
     if imported:
+        s["docsOnly"] = True
         s["archive"] = modes
         s["source"] = str(source)
     record(s, "Imported working copy" if imported else "Created project", list(docs))
@@ -856,6 +870,17 @@ def api(b):
             ),
             report_progress=True,
         )
+    if action == "storage":
+        return storage.report(ROOT)
+    if action in ("cleanupPreview", "cleanupApply"):
+        root = ROOT
+        return import_jobs.handle(
+            root,
+            {**b, "action": "startImport"},
+            atomic,
+            lambda progress: storage.cleanup(root, b, progress, LOCK),
+            report_progress=True,
+        )
     if action == "catalog":
         return catalog()
     if action == "role":
@@ -931,8 +956,7 @@ def api(b):
             retire(index)
             return dict(next=next((x.stem for x in states if x != index), None))
         if action in ("resetPreview", "resetProject"):
-            check(b.get("reset"), "Missing reset project.")
-            s = reset_project(b, states, docs)
+            s = onboard_live(b, states, docs)
             if action == "resetPreview":
                 return s
         elif action == "import":

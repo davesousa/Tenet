@@ -90,8 +90,8 @@ Map owners, decisions, failure paths and handoffs. Check for disconnected steps 
 1. **Choose a folder** with the system picker or drag it onto the import window. Confirm the path and scan the Markdown. Decide which files are current, which are references and which belong in the archive.
 2. **Question a decision.** Select a node or highlight a sentence. Ask what it means, where it came from and which other instructions rely on it.
 3. **Review related edits** across the process, roles, rules, brief and selected references. Revise the proposal or undo it.
-4. **Create a working copy.** Tenet leaves the source folder untouched and archives the original Markdown inside the new copy.
-5. **Connect the live folder** if your agent works in the original checkout. Choose **Copy only · Link live → Connect live folder**, compare the files and approve the switch. Future saves go directly to that checkout.
+4. **Compare with disk.** Live mode is the default. Review the exact document changes before Tenet backs up the Markdown and writes to the selected folder. Choose **Separate documents-only copy** in Inventory to leave the original folder untouched.
+5. **Check storage.** [Projects → Storage](docs/guide.md#project-storage-and-legacy-cleanup) shows project usage and lets you compare older imports with their original folders before removing verified duplicates.
 
 If your live files and Tenet disagree, use **Projects → Reset from disk** to [restart onboarding from current documents](docs/guide.md#reset-from-disk-or-remove-a-project). **Remove from Tenet** releases a folder and keeps its files.
 

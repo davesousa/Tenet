@@ -454,6 +454,9 @@ http.serve_forever()
     await action("import");
     await page.fill("dialog [name=path]", source);
     await submit();
+    await page.waitForSelector("[name=destination]");
+    assert.equal(await page.inputValue("[name=destination]"), "live");
+    await page.selectOption("[name=destination]", "copy");
     await action("manual");
     const toggle = (v) => page.locator('[data-version="' + v + '"]').click();
     await page.waitForSelector("[data-version=draft][aria-pressed=true]");
@@ -512,7 +515,9 @@ http.serve_forever()
       );
       await toggle("draft");
     }
-    await page.getByRole("button", { name: "Create working copy" }).click();
+    await page
+      .getByRole("button", { name: "Create documents-only copy" })
+      .click();
     await closed();
     assert.equal(fs.readFileSync(original, "utf8"), "# Storefront\n");
     await page.waitForSelector(".flowStage");
@@ -641,6 +646,51 @@ http.serve_forever()
     await submit();
     await closed();
     assert.equal(await page.evaluate(() => s.live), source);
+    await action("projects");
+    const partial = path.join(home, "Interrupted");
+    fs.mkdirSync(path.join(partial, ".agentswarm-archive", "originals"), {
+      recursive: true,
+    });
+    for (const dir of [partial, source])
+      fs.writeFileSync(path.join(dir, "game.bin"), "test duplicate");
+    await action("storage");
+    await page.getByText(/in project storage/).waitFor();
+    await page.getByRole("button", { name: "Check for duplicates" }).click();
+    await page.fill("dialog [name=source]", source);
+    await submit();
+    await title("Review duplicate files");
+    assert(fs.existsSync(path.join(partial, "game.bin")));
+    await submit();
+    await title("Cleanup finished");
+    assert(!fs.existsSync(path.join(partial, "game.bin")));
+    assert.equal(
+      fs.readFileSync(path.join(source, "game.bin"), "utf8"),
+      "test duplicate",
+    );
+    await page.keyboard.press("Escape");
+    const liveSource = path.join(tmp, "LiveApp");
+    fs.mkdirSync(liveSource);
+    fs.writeFileSync(path.join(liveSource, "README.md"), "Docs only");
+    fs.writeFileSync(path.join(liveSource, "binary.bin"), "untouched");
+    await action("projects");
+    await action("import");
+    await page.fill("dialog [name=path]", liveSource);
+    await submit();
+    await action("manual");
+    for (const name of ["Team", "Rules", "Documents", "Review"]) {
+      await page.getByRole("button", { name: "Continue to " + name }).click();
+    }
+    await page.getByRole("button", { name: "Compare with disk" }).click();
+    await title("Confirm onboarding from disk");
+    assert(!fs.existsSync(path.join(liveSource, "AGENTS.md")));
+    await submit();
+    await closed();
+    assert.equal(await page.evaluate(() => s.live), liveSource);
+    assert(!fs.existsSync(path.join(home, "LiveApp")));
+    assert.equal(
+      fs.readFileSync(path.join(liveSource, "binary.bin"), "utf8"),
+      "untouched",
+    );
     assert.deepEqual(errors, []);
     console.log("Tenet UI smoke passed");
   } finally {

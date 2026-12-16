@@ -72,7 +72,7 @@ function startImport(restart = null) {
       : "Import project",
     (restart
       ? "<p>Scan the current folder, including unapproved Markdown edits. Start onboarding again with a fresh audit, team, process and rules. Old settings, drafts and inactive teams won’t carry over.</p><p>Review the exact changes before replacing documents here. Tenet backs up the originals and archives the previous record on approval.</p>"
-      : "<p>Build a working copy from an existing project. The original stays untouched until you choose Link live after import.</p>") +
+      : "<p>Manage Markdown in your existing folder or create a separate documents-only copy. Review all changes before saving. Code, assets and binaries stay in place.</p>") +
       '<button type="button" id="pickFolder">' +
       icon("folder-open") +
       '<strong>Choose a folder</strong><span>or drop a project folder here</span></button><div id="folderOptions"></div>' +
@@ -111,6 +111,7 @@ function startImport(restart = null) {
         ...data,
         path: scan.path || data.path,
         scan,
+        liveImport: true,
         name: restart?.name || scan.name,
         digest: scan.digest,
         modes: Object.fromEntries(scan.docs.map((d) => [d.file, d.mode])),
@@ -144,15 +145,29 @@ function inventoryPage() {
     '<div class="inventoryMain"><h3>Choose source documents</h3><p class="importPath">' +
     esc(wizard.path) +
     "</p>" +
-    `<p>${scan.docs.length} Markdown ${scan.docs.length === 1 ? "file" : "files"} · ${scan.files.toLocaleString()} ${wizard.reset ? "files to review" : "files to copy"} · ${scan.size < 1e5 ? Math.ceil(scan.size / 1000) + " KB" : (scan.size / 1e6).toFixed(1) + " MB"} before archives</p>
+    `<p>${scan.docs.length} Markdown files · ${storageSize(scan.size)} of original documents</p>
+    ${
+      wizard.reset
+        ? ""
+        : select(
+            "destination",
+            "Save documents to",
+            [
+              ["live", "Live project folder"],
+              ["copy", "Separate documents-only copy"],
+            ],
+            wizard.liveImport ? "live" : "copy",
+          )
+    }
+    <p id="storageEstimate"></p>
  <div id="localIssues"></div>
  <details><summary>Excluded folders and links (${scan.skipped.length})</summary><pre>${esc(scan.skipped.join("\n") || "None")}</pre></details>
- <p><strong>Rewrite</strong> uses the source for managed documents. <strong>Reference</strong> keeps its path. <strong>Archive</strong> ${wizard.reset ? "leaves the original on disk outside Tenet management." : "keeps only the original snapshot."} Reserved paths require Rewrite.</p>
- ${wizard.reset ? '<button type="button" id="resetRescan">Rescan current folder</button>' : ""}
+ <p><strong>Rewrite</strong> uses the source for managed documents. <strong>Reference</strong> keeps its path. <strong>Archive</strong> excludes the document from active instructions. The original stays on disk. Reserved paths require Rewrite.</p>
+ <button type="button" id="resetRescan">Rescan current folder</button>
  <div class="inventory"><div class="docChoice"><strong>Source</strong><strong>Destination</strong><strong>AI</strong></div>${scan.docs.map((d, i) => `<div class="docChoice" data-doc="${i}"><div><button type="button" data-read="${i}" class="sourceLink">${esc(d.file)}</button><small>${esc(d.title)}</small></div><select aria-label="Destination for ${esc(d.file)}" ${d.locked ? "disabled" : ""}>${["rewrite", "reference", "archive"].map((m) => '<option value="' + m + '" ' + (modes[d.file] === m ? "selected" : "") + ">" + m[0].toUpperCase() + m.slice(1) + "</option>").join("")}</select><input type="checkbox" aria-label="Include ${esc(d.file)} in AI analysis" ${modes[d.file] === "reference" ? "" : "disabled"} ${modes[d.file] === "rewrite" || (modes[d.file] === "reference" && include.includes(d.file)) ? "checked" : ""}></div>`).join("")}</div>
  ${scan.docs.length ? "" : "<p>No Markdown found. Manual setup creates a starter team and documents.</p>"}
- </div><div class="inventorySide">${field("name", wizard.reset ? "Project name" : "New working copy", wizard.name)}
- <p>${wizard.reset ? "Original Markdown is backed up in Tenet. Files outside the proposed changes stay in place." : "All original Markdown goes into the archive in the new folder."}</p>
+ </div><div class="inventorySide">${field("name", "Project name", wizard.name)}
+ <p>Only Markdown documents and Tenet records are stored. Original documents are backed up before changes.</p>
  <h3>AI context</h3><p id="coverage" role="status"></p>
  <label>Active team<select name="teamMode"><option value="auto">Use documented team or default to solo</option><option value="solo" ${wizard.teamMode === "solo" ? "selected" : ""}>Solo · One AI agent</option></select></label>
  <p>People, past teams and occasional helpers stay off the active team map.</p>
@@ -162,6 +177,16 @@ function inventoryPage() {
   );
 }
 function readInventory() {
+  if (!wizard.reset)
+    wizard.liveImport = $("dialog [name=destination]").value === "live";
+  $("#storageEstimate").textContent =
+    (wizard.reset || wizard.liveImport
+      ? "Approved edits go directly to this folder. Estimated original backup · "
+      : "The project stays untouched. Estimated backup and reference copies · ") +
+    storageSize(
+      wizard.scan.size * (wizard.reset || wizard.liveImport ? 1 : 2),
+    ) +
+    ". Generated documents, history and metadata are additional.";
   wizard.teamMode = $("dialog [name=teamMode]").value;
   wizard.name = $("dialog [name=name]").value.trim();
   wizard.feedback = $("dialog [name=feedback]").value;
@@ -259,9 +284,9 @@ function importStep(i) {
         : '<div class="gInventory">' + inventoryPage() + "</div>") +
       '<div id="importStatus" role="status"></div>',
     i === 5
-      ? w.reset
+      ? w.reset || w.liveImport
         ? "Compare with disk"
-        : "Create working copy"
+        : "Create documents-only copy"
       : i
         ? "Continue to " + phases[i + 1]
         : "Audit and draft with Codex",
@@ -279,11 +304,11 @@ function importStep(i) {
           )
         )
           throw Error("Fix disconnected process steps before importing.");
-        if (w.reset) return reviewReset(w);
+        if (w.reset || w.liveImport) return reviewReset(w);
         const status = $("#importStatus");
         status.textContent =
           "Checking the source and creating the working copy…";
-        const reviewLive = dialog.querySelector("#reviewLive")?.checked;
+
         const container = status.closest("form");
         const preventClose = (event) => event.preventDefault();
         dialog.addEventListener("cancel", preventClose);
@@ -305,7 +330,7 @@ function importStep(i) {
         resetFlow();
         clearWizard();
         apply(result);
-        if (reviewLive) return liveFolder();
+
         toast("Copy only · Choose Link live to update your original folder");
         return;
       }
@@ -329,33 +354,33 @@ function importStep(i) {
   showImportStorage();
   if (!i) {
     readInventory();
-    if (w.reset)
-      form.querySelector("#resetRescan").onclick = async () => {
-        if (
-          !confirm(
-            "Rescan from disk? This replaces the onboarding draft and document choices. Your files and current Tenet project stay unchanged.",
-          )
+    form.querySelector("#resetRescan").onclick = async () => {
+      if (
+        !confirm(
+          "Rescan from disk? This replaces the onboarding draft and document choices. Your files and current Tenet project stay unchanged.",
         )
-          return;
-        try {
-          const scan = await api("inspect", { path: w.path, reset: w.reset });
-          if (!dialog.open || !form.isConnected) return;
-          wizard = {
-            path: w.path,
-            reset: w.reset,
-            name: w.name,
-            scan,
-            digest: scan.digest,
-            modes: Object.fromEntries(scan.docs.map((d) => [d.file, d.mode])),
-            include: scan.docs
-              .filter((d) => d.mode === "reference" && !d.file.includes("/"))
-              .map((d) => d.file),
-          };
-          importStep(0);
-        } catch (e) {
-          form.querySelector("#error").textContent = e.message;
-        }
-      };
+      )
+        return;
+      try {
+        const scan = await api("inspect", { path: w.path, reset: w.reset });
+        if (!dialog.open || !form.isConnected) return;
+        wizard = {
+          path: scan.path || w.path,
+          liveImport: w.liveImport,
+          reset: w.reset,
+          name: w.name,
+          scan,
+          digest: scan.digest,
+          modes: Object.fromEntries(scan.docs.map((d) => [d.file, d.mode])),
+          include: scan.docs
+            .filter((d) => d.mode === "reference" && !d.file.includes("/"))
+            .map((d) => d.file),
+        };
+        importStep(0);
+      } catch (e) {
+        form.querySelector("#error").textContent = e.message;
+      }
+    };
     form.oninput = (e) => {
       if (e.target.tagName === "SELECT" || e.target.type === "checkbox")
         readInventory();
@@ -466,7 +491,11 @@ async function reviewReset(w) {
       esc(w.path) +
       "</pre><p>" +
       files.length +
-      " files will change. The existing project record will be archived. Original Markdown will be backed up in Tenet. Code and unlisted files stay in place.</p>" +
+      " files will change. " +
+      (w.reset ? "The existing project record will be archived. " : "") +
+      "Original Markdown backup · " +
+      storageSize(w.scan.size) +
+      ". Code and unlisted files stay in place.</p>" +
       files
         .map(
           ([name, patch]) =>
@@ -498,7 +527,7 @@ async function reviewReset(w) {
       page = "Process";
       resetFlow();
       apply(result);
-      toast("Project rebuilt · Connected to the selected folder");
+      toast("Documents saved · Connected to the selected folder");
     },
     btn("backToReset", "Back to review", "arrow-left"),
   );
@@ -764,7 +793,7 @@ function comparisonBar(w) {
   return `<div class="comparisonBar"><div role="group" aria-label="Compare with source">
   <button type="button" data-version="draft" aria-pressed="true">${manual ? "Draft" : "Optimized"}</button>
   <button type="button" data-version="original" aria-pressed="false">Original</button></div>
-  <span role="status">${manual ? "Starter draft with your edits" : w.step === 5 ? (w.reset ? "Preview of proposed documents" : "Preview of the new copy") : "Proposed version with your edits"}</span></div>`;
+  <span role="status">${manual ? "Starter draft with your edits" : w.step === 5 ? (w.reset || w.liveImport ? "Preview of proposed documents" : "Preview of the new copy") : "Proposed version with your edits"}</span></div>`;
 }
 
 function wireComparison(form, w) {
@@ -936,4 +965,140 @@ function wireComparison(form, w) {
         },
       );
   }
+}
+
+function storageSize(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  const unit = Math.min(3, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return (
+    (bytes / 1024 ** unit).toFixed(2) + " " + ["B", "KiB", "MiB", "GiB"][unit]
+  );
+}
+async function projectStorage() {
+  modal("Project storage", workBubble("Measuring Tenet folders…"));
+  const form = dialog.querySelector("form");
+  const rows = await api("storage");
+  if (!form.isConnected || !dialog.open) return;
+  const total = (row) => row.docs + row.other + row.metadata;
+  modal(
+    "Project storage",
+    "<h3>" +
+      storageSize(rows.reduce((n, row) => n + total(row), 0)) +
+      " in project storage</h3><p>File sizes inside Tenet, including previous projects. External live folders are excluded. Unregistered folders with a Tenet archive are included. Links are skipped.</p>" +
+      rows
+        .map(
+          (row, i) =>
+            "<article><small>" +
+            esc(row.status) +
+            "</small><h3>" +
+            esc(row.name) +
+            " · " +
+            storageSize(total(row)) +
+            "</h3><p>Records, backups and history · " +
+            storageSize(row.metadata) +
+            "<br>Local Markdown · " +
+            storageSize(row.docs) +
+            "<br>Other local files · " +
+            storageSize(row.other) +
+            "</p>" +
+            (row.folder ? "<pre>" + esc(row.folder) + "</pre>" : "") +
+            (row.legacy
+              ? '<button type="button" data-clean="' +
+                i +
+                '">Check for duplicates</button>'
+              : "") +
+            "</article>",
+        )
+        .join(""),
+  );
+  for (const button of dialog.querySelectorAll("[data-clean]")) {
+    button.onclick = () => compareLegacy(rows[Number(button.dataset.clean)]);
+  }
+}
+function compareLegacy(row) {
+  modal(
+    "Compare legacy copy",
+    "<p>Tenet copy</p><pre>" +
+      esc(row.folder) +
+      "</pre>" +
+      field("source", "Original project folder", row.source) +
+      btn("storagePick", "Choose original folder", "folder-open") +
+      "<p>Close apps using the copy. Tenet checks matching paths byte for byte. This can take several minutes. Comparison alone removes nothing.</p>",
+    "Compare files",
+    ({ source }) => cleanupJob(row, cleanFolder(source)),
+    btn("storage", "Back to storage", "arrow-left"),
+  );
+  dialog.querySelector('[data-act="storagePick"]').onclick = async (e) => {
+    e.stopPropagation();
+    const field = dialog.querySelector("[name=source]");
+    try {
+      const result = await api("pickFolder", {
+        initial: field.value || recentFolders()[0] || "",
+      });
+      if (result.path) field.value = result.path;
+    } catch (error) {
+      dialog.querySelector("#error").textContent = error.message;
+    }
+  };
+}
+function cleanupJob(row, source, token) {
+  modal(
+    token ? "Cleaning legacy copy" : "Comparing files",
+    '<div id="cleanupJob">' +
+      workBubble("Checking duplicates…") +
+      "</div><p>Keep this window open. Closing it won’t stop a running job.</p>",
+  );
+  trackJob(
+    $("#cleanupJob"),
+    { job: crypto.randomUUID(), project: row.id, source, token },
+    token ? "cleanupApply" : "cleanupPreview",
+    (state) => {
+      if (state.state === "failed")
+        return modal(
+          "Check storage",
+          "<p>" +
+            esc(state.message) +
+            "</p>" +
+            btn("storage", "Refresh storage", "refresh-cw"),
+        );
+      const result = state.result;
+      if (token)
+        return modal(
+          "Cleanup finished",
+          "<p>Removed " +
+            result.count +
+            " duplicate files · " +
+            storageSize(result.size) +
+            ". Skipped " +
+            result.skipped +
+            " other files.</p>" +
+            btn("storage", "Refresh storage", "refresh-cw"),
+        );
+      const count = result.paths.length;
+      modal(
+        count ? "Review duplicate files" : "No matching duplicates",
+        "<p>" +
+          count +
+          " identical files · " +
+          storageSize(result.size) +
+          ". " +
+          result.skipped +
+          " other files skipped.</p><p>Keep originals here</p><pre>" +
+          esc(source) +
+          "</pre><p>Remove duplicates only from</p><pre>" +
+          esc(row.folder) +
+          "</pre>" +
+          (count
+            ? "<details><summary>Review all " +
+              count +
+              " paths</summary><pre>" +
+              esc(result.paths.join("\n")) +
+              '</pre></details><p class="warn">This permanently removes the listed duplicates from the copy after comparing again. Markdown and Tenet records stay intact.</p>'
+            : "") +
+          btn("storage", "Back to storage", "arrow-left"),
+        count ? "Delete verified duplicates" : "",
+        () => cleanupJob(row, source, result.token),
+      );
+    },
+  );
 }

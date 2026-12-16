@@ -237,7 +237,7 @@ function guideEditor() {
   const { step, at, p, preview } = wizard,
     n = currentItems()[at];
   const remove = actionChip("remove", "Remove from draft", "trash-2", "danger");
-  if (step === 5 && wizard.reset)
+  if (step === 5 && (wizard.reset || wizard.liveImport))
     return (
       '<div class="copySummary"><strong>Preview of proposed documents</strong><p>Compare with disk to see all changes before saving to ' +
       esc(wizard.path) +
@@ -248,8 +248,7 @@ function guideEditor() {
     return (
       '<div class="copySummary"><strong>Preview of the new copy</strong><p>' +
       Object.keys(preview).length +
-      " files to review, including any revised references. Creating the copy also includes regular files and local configuration. Originals go into the archive. Saves stay in the copy until you connect a live folder.</p>" +
-      '<label><input type="checkbox" id="reviewLive"> Review linking the original folder after import</label><small>Compare files before writing to the live project.</small></div>' +
+      " files to review. Tenet saves only Markdown and project records. The original folder stays unchanged.</p></div>" +
       markdown(preview[n])
     );
   if (step === 4)
@@ -396,9 +395,9 @@ function guidePage() {
       .join("") +
     "</details>" +
     (i === 5
-      ? (w.reset
+      ? (w.reset || w.liveImport
           ? "<details><summary>Document choices</summary><pre>"
-          : "<details><summary>Working copy & archive</summary><p>Original Markdown is preserved in .agentswarm-archive/originals. Includes regular files and local configuration. Excludes Git history, links and skipped folders.</p><pre>") +
+          : "<details><summary>Working copy & archive</summary><p>Original Markdown is preserved in .agentswarm-archive/originals. Code, binaries and assets are excluded.</p><pre>") +
         esc(
           Object.entries(w.modes)
             .map(([f, m]) => m + " · " + f)

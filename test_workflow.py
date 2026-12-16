@@ -1,3 +1,4 @@
+import storage
 import tempfile
 import json
 import unittest
@@ -311,6 +312,100 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(rebuilt["path"], state["path"])
         self.assertEqual(rebuilt["rev"], 1)
 
+    def test_only_markdown_affects_import_and_size(self):
+        (self.src / "asset.bin").write_bytes(b"large" * 200000)
+        (self.src / "build").mkdir()
+        (self.src / "build" / "generated.md").write_text("Ignore build outputs")
+        scan = server.api(dict(action="inspect", path=str(self.src)))
+        self.assertEqual(scan["digest"], self.inv["digest"])
+        self.assertEqual(
+            scan["size"],
+            sum((self.src / f).stat().st_size for f in self.params["modes"]),
+        )
+        project = self.finish()
+        self.assertTrue(
+            all(
+                f.suffix == ".md"
+                for f in Path(project["path"]).rglob("*")
+                if f.is_file()
+            )
+        )
+        with self.assertRaises(ValueError):
+            storage.cleanup(
+                server.ROOT,
+                dict(
+                    project=project["id"], source=str(self.src), action="cleanupPreview"
+                ),
+                lambda _: None,
+                server.LOCK,
+            )
+
+    def test_legacy_cleanup_verifies_original_and_leaves_documents(self):
+        project = self.finish()
+        folder = Path(project["path"])
+        index = server.ROOT / ".state" / (project["id"] + ".json")
+        data = json.loads(index.read_bytes())
+        del data["docsOnly"]
+        index.write_text(json.dumps(data), encoding="utf8")
+        (folder / "main.py").write_bytes(b"# keep\n")
+        (folder / "unique.bin").write_bytes(b"unique")
+        (folder / "changed.bin").write_bytes(b"abc")
+        (self.src / "changed.bin").write_bytes(b"xyz")
+        row = server.api(dict(action="storage"))[0]
+        self.assertTrue(row["legacy"])
+        self.assertEqual(row["other"], 16)
+
+        def run(token=None):
+            return storage.cleanup(
+                server.ROOT,
+                dict(
+                    project=project["id"],
+                    source=str(self.src),
+                    action="cleanupApply" if token else "cleanupPreview",
+                    token=token,
+                ),
+                lambda _: None,
+                server.LOCK,
+            )
+
+        preview = run()
+        self.assertEqual(preview["paths"], ["main.py"])
+        (self.src / "main.py").write_bytes(b"altered")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            run(preview["token"])
+        self.assertTrue((folder / "main.py").exists())
+        (self.src / "main.py").write_bytes(b"# keep\n")
+        self.assertEqual(run(run()["token"])["count"], 1)
+        self.assertFalse((folder / "main.py").exists())
+        self.assertEqual((self.src / "main.py").read_bytes(), b"# keep\n")
+        for f in ("README.md", "unique.bin", "changed.bin", "AGENTS.md"):
+            self.assertTrue((folder / f).exists())
+        self.assertFalse(server.api(dict(action="load", id=project["id"]))["pending"])
+
+    def test_interrupted_import_visible_and_cleanup_scoped_to_legacy_folder(self):
+        folder = server.ROOT / "partial"
+        (folder / workflow.ARCHIVE / "originals").mkdir(parents=True)
+        (folder / "main.py").write_bytes((self.src / "main.py").read_bytes())
+        (server.ROOT / "unrelated").mkdir()
+        (server.ROOT / "unrelated" / "main.py").write_bytes(b"# keep\n")
+        rows = server.api(dict(action="storage"))
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["status"], "Unregistered copy")
+        self.assertTrue(row["legacy"])
+        request = dict(project=row["id"], source=str(self.src), action="cleanupPreview")
+        preview = storage.cleanup(server.ROOT, request, lambda _: None, server.LOCK)
+        self.assertEqual(preview["paths"], ["main.py"])
+        (folder / ".git").mkdir()
+        with self.assertRaises(ValueError):
+            storage.cleanup(
+                server.ROOT,
+                dict(request, action="cleanupApply", token=preview["token"]),
+                lambda _: None,
+                server.LOCK,
+            )
+        self.assertTrue((folder / "main.py").exists())
+
     def test_import_keeps_people_and_optional_helpers_out_of_team(self):
         source = (
             "Owner | Sam decides goals.\nAgent handles work.\nUse a Scout when helpful."
@@ -408,7 +503,7 @@ class WorkflowTests(unittest.TestCase):
         folder = Path(result["path"])
         self.assertEqual(result["pending"], {})
         self.assertNotIn("legacy/OLD.md", result["docs"])
-        self.assertEqual((folder / "main.py").read_bytes(), b"# keep\n")
+        self.assertFalse((folder / "main.py").exists())
         for f in self.params["modes"]:
             self.assertEqual(
                 (folder / workflow.ARCHIVE / "originals" / f).read_bytes(),
@@ -449,7 +544,7 @@ class WorkflowTests(unittest.TestCase):
         old = server.api(dict(action="rollback", **params))
         self.assertEqual(old["docs"], result["docs"])
         self.assertEqual(old["versions"], [3, 2, 1])
-        self.assertEqual((Path(old["path"]) / "main.py").read_bytes(), b"# keep\n")
+        self.assertFalse((Path(old["path"]) / "main.py").exists())
 
     def test_invalid_connection(self):
         self.p["flow"][0]["routes"][0]["to"] = 999

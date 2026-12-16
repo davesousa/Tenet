@@ -77,7 +77,7 @@ Reports, selections and the open finding are stored per project in this browser.
 
 ## Where things live
 
-By default each project gets its own new folder under `~/TenetProjects`. Set TENET_HOME before launch to choose another parent, or TENET_PORT to change the port. Existing AgentSwarm workspaces with a .state directory continue to open in place. SWARM_HOME, SWARM_PORT and the original archive and browser storage keys remain supported. Back up the entire parent including hidden state. For this prototype keep project folder names stable and use one server per parent.
+Imported projects use the selected live folder by default. New starter projects and optional documents-only copies get a folder under `~/TenetProjects`. Set TENET_HOME before launch to choose another parent, or TENET_PORT to change the port. Existing AgentSwarm workspaces with a .state directory continue to open in place. SWARM_HOME, SWARM_PORT and the original archive and browser storage keys remain supported. Back up the entire parent including hidden state. For this prototype keep project folder names stable and use one server per parent.
 
 | Location | Responsibility |
 | --- | --- |
@@ -121,13 +121,13 @@ The native picker uses Python Tk on the desktop running Tenet. Some browsers hid
 
 1. Open the project selector and choose Import existing project. Click Choose a folder, drop a single folder or paste an absolute path outside Tenet storage. Check the displayed path before scanning. Use a trusted local project and avoid changing it during import.
 2. The local inventory examines UTF-8 Markdown (.md, .markdown, .mdx) up to 1 MB per file. Review flags are heuristics, including false positives in historical files. Open a filename to inspect its source. Confirm which originals to rewrite, keep as references, or archive only. The six reserved managed paths must be rewritten.
-3. Check the AI selection before using Codex. Only selected document text, reference paths and owner feedback are included in the onboarding prompt. The limit is 155,000 serialized characters. Manual setup does not infer existing requirements. It starts from one role and an editable template.
-4. Review the proposed process, team, rules, product brief and six generated documents. Create working copy verifies the source inventory and preview, then creates a new folder. The source stays untouched during import. Select **Review linking the original folder after import** to compare the live folder next. A changed inventory needs a fresh scan.
-5. All included original Markdown is copied byte-for-byte to .agentswarm-archive/originals under the new folder. This tree is excluded from scans. References are also kept at their original relative paths. Normal files including local configuration and build outputs may be copied. Check available disk space and review the exclusions shown in the wizard. Git history, dependency/cache directories listed there, links and existing Tenet archives are omitted. An interrupted copy can leave an incomplete new folder. Keep the source as your backup.
+3. Check the AI selection before using Codex. Only selected document text, reference paths and owner feedback are included in the onboarding prompt. Large selections can use several requests and verified excerpts. Manual setup starts from one role and an editable template.
+4. **Live project folder** is the default. Inventory estimates the original Markdown backup size. After reviewing the process, team, rules and generated documents, choose **Compare with disk**. Approving backs up the scanned Markdown in Tenet storage and writes the listed edits to the project. Other files stay in place.
+5. To leave the original project untouched choose **Separate documents-only copy** during Inventory. Tenet saves original Markdown in `.agentswarm-archive/originals`, writes managed documents and retains references at their relative paths. It never copies source code, binaries, configuration or other non-Markdown files. Generated documents, metadata and future versions consume additional space.
 
 ## Full-screen onboarding guide
 
-Inventory lists files from the original folder. The remaining steps open on **Optimized** after an AI audit, or **Draft** for manual setup. This is the proposed working copy with your edits. A retained reference can be unchanged.
+Inventory lists files from the original folder. The remaining steps open on **Optimized** after an AI audit, or **Draft** for manual setup. This is the proposed document set with your edits. A retained reference can be unchanged.
 
 Choose **Original** to inspect the source without editing. Select a step, role or rule to highlight its passage. A map labelled **AI reconstruction** interprets the selected documents. Check the highlighted quotes and verify connections against the original text. The original file menu also includes archived documents. If there is no matching file, the reader identifies the source it opened instead.
 
@@ -140,7 +140,7 @@ After a recommendation, choose Prepare recommended changes to request a proposal
 
 The guide receives the selected Markdown sources, current draft and generated text, initial audit, owner context, current question, last 12 exchanges and any pending diff. The combined input limit is 270,000 serialized characters. The browser saves the draft and conversation locally. A running question can be resumed after refresh. After a reply, a local literal search checks suggested terms in generated files and all retained references. It can miss synonyms. Include additional matching references explicitly and ask again. Archived history and code stay outside the search.
 
-Review shows the six generated files and any revised retained references. Only explicit final creation writes the working copy. Original Markdown remains in the archive. Rebuilding from Inventory replaces the draft after confirmation.
+Review shows the six generated files and any revised retained references. Only final approval writes the reviewed documents. Original Markdown remains in the archive. Rebuilding from Inventory replaces the draft after confirmation.
 
 ## Version history
 
@@ -165,3 +165,13 @@ When the live folder and Tenet disagree, open the project selector and choose **
 5. **Back up and apply changes** saves the scanned Markdown under `.live-backups`, archives the previous Tenet record under `.retired` and begins a new project history managing the selected folder directly. Previous drafts, inactive stacks and audit selections stay with the old identity. Files outside the changes stay in place, including documents classified as Archive. Code and Git history stay untouched.
 
 **Remove from Tenet** stops managing the folder and places the registration in `.removed`. It keeps the files, working copies, backups, earlier versions and local browser data. This is not a data purge. Choose **Removed projects** and select a folder to run fresh onboarding. Removing the last project leaves an empty project list.
+
+## Project storage and legacy cleanup
+
+Open **Projects → Storage** to see logical file sizes for Tenet project records, versions, backups, local documents and other local files. External project contents are excluded. Older copies left before registration appear as **Unregistered copy** when they have a Tenet archive. Updating the app leaves all existing files intact.
+
+1. Close any programs using the old copy. Choose **Check for duplicates** and verify the original project path. Enter it manually if Tenet has no record of it.
+2. **Compare files** reads matching relative paths byte for byte. Review the source, destination, list and size. A large comparison can take time.
+3. **Delete verified duplicates** repeats the comparison and permanently removes only confirmed non-Markdown duplicates in the Tenet copy. It leaves the external originals, documents, archives and unmatched files in place. The tool skips links, hidden paths and Git checkouts. If a file has changed since preview, compare again. Empty directories may remain.
+
+An unregistered archive is evidence of a previous import, not proof that the whole folder is disposable. Never delete an entire project folder just to recover space.

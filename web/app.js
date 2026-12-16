@@ -237,6 +237,7 @@ function emptyProjects() {
     "Start a project or re-add a folder from disk.",
     btn("new", "New project", "plus", "primary project") +
       btn("import", "Import existing project", "folder-input", "project") +
+      btn("storage", "Storage", "hard-drive", "project") +
       btn("removed", "Removed projects", "archive", "project"),
   );
   paint();
@@ -728,6 +729,7 @@ async function act(action) {
     main.focus({ preventScroll: true });
     return;
   }
+  if (key === "storage") return projectStorage();
   if (key === "restartProject")
     return startImport({
       id: s.id,
@@ -797,6 +799,7 @@ async function act(action) {
         btn("restartProject", "Reset from disk", "refresh-cw", "project") +
         btn("removeProject", "Remove from Tenet", "trash-2", "danger project") +
         "<hr>" +
+        btn("storage", "Storage", "hard-drive", "project") +
         btn("removed", "Removed projects", "archive", "project") +
         btn("new", "New project", "plus", "primary project") +
         btn(

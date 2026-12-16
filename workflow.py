@@ -17,6 +17,13 @@ EXCLUDE = {
     "node_modules",
     "__pycache__",
     ".next",
+    "dist",
+    "build",
+    "target",
+    "vendor",
+    "Intermediate",
+    "Binaries",
+    "DerivedDataCache",
     ARCHIVE,
 }
 MANAGED = {
@@ -280,11 +287,11 @@ def inventory(raw, root, reset=None):
                 dirs.remove(d)
         for name in sorted(names):
             path = Path(base) / name
+            if path.suffix.lower() not in (".md", ".markdown", ".mdx"):
+                continue
             rel = path.relative_to(src).as_posix()
             if path.is_symlink() or path.is_junction() or not path.is_file():
                 skipped.append(rel)
-                continue
-            if reset and path.suffix.lower() not in (".md", ".markdown", ".mdx"):
                 continue
             stat = path.stat()
             size += stat.st_size
@@ -292,18 +299,15 @@ def inventory(raw, root, reset=None):
                 json.dumps([rel, stat.st_size, stat.st_mtime_ns]).encode()
             )
             files.append(rel)
-            if path.suffix.lower() in (".md", ".markdown", ".mdx"):
-                if stat.st_size > 1000000:
-                    raise ValueError(
-                        f"{rel} exceeds 1 MB. Import supports smaller Markdown files."
-                    )
-                content = path.read_bytes()
-                fingerprint.update(content)
-                docs[rel] = (
-                    content.decode("utf-8-sig")
-                    .replace("\r\n", "\n")
-                    .replace("\r", "\n")
+            if stat.st_size > 1000000:
+                raise ValueError(
+                    f"{rel} exceeds 1 MB. Import supports smaller Markdown files."
                 )
+            content = path.read_bytes()
+            fingerprint.update(content)
+            docs[rel] = (
+                content.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+            )
     if not docs:
         raise ValueError("No Markdown documents found in this folder.")
     return src, files, docs, skipped, size, fingerprint.hexdigest()
@@ -435,16 +439,16 @@ def sources(b, root):
     return result
 
 
-def copy_project(source, files, docs, modes, path):
+def copy_documents(source, docs, modes, path):
     # Only write inside a brand-new directory. Never rename or remove source files.
-    for f in files:
+    for f in docs:
         original = source / f
-        if not allowed(original):
+        if original.suffix.lower() not in (".md", ".mdx", ".markdown") or not allowed(
+            original
+        ):
             raise ValueError("A source file changed during import.")
-        targets = []
-        if f in docs:
-            targets.append(path / ARCHIVE / "originals" / f)
-        if f not in docs or modes[f] == "reference":
+        targets = [path / ARCHIVE / "originals" / f]
+        if modes[f] == "reference":
             targets.append(path / f)
         for target in targets:
             target.parent.mkdir(parents=True, exist_ok=True)
