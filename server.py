@@ -871,7 +871,8 @@ def api(b):
             report_progress=True,
         )
     if action == "storage":
-        return storage.report(ROOT)
+        with LOCK:
+            return storage.report(ROOT)
     if action in ("cleanupPreview", "cleanupApply"):
         root = ROOT
         return import_jobs.handle(
@@ -931,6 +932,8 @@ def api(b):
             )
         }
     with LOCK:
+        if action in ("discardPreview", "discardApply"):
+            return storage.discard_import(ROOT, b)
         if action == "library":
             return stacks.library(ROOT)
         states = list((ROOT / ".state").glob("*.json"))

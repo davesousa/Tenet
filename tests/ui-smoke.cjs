@@ -667,6 +667,19 @@ http.serve_forever()
       fs.readFileSync(path.join(source, "game.bin"), "utf8"),
       "test duplicate",
     );
+    fs.writeFileSync(path.join(partial, "unique.md"), "Partial");
+    await action("storage");
+    await page.locator("[data-discard]").click();
+    await title("Delete failed import?");
+    await page.fill("dialog [name=confirm]", "Wrong");
+    await submit();
+    await page.getByText("Enter the exact folder name.").waitFor();
+    assert(fs.existsSync(partial));
+    await page.fill("dialog [name=confirm]", "Interrupted");
+    await submit();
+    await title("Failed import deleted");
+    assert(!fs.existsSync(partial));
+    assert(fs.existsSync(original));
     await page.keyboard.press("Escape");
     const liveSource = path.join(tmp, "LiveApp");
     fs.mkdirSync(liveSource);

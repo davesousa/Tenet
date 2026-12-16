@@ -168,6 +168,10 @@ When the live folder and Tenet disagree, open the project selector and choose **
 
 ## Project storage and legacy cleanup
 
+For a failed import with no project record, **Projects → Storage → Delete failed import…** previews the exact local folder, file count and size. Check that your working project is elsewhere. Type the folder name to permanently delete the entire copy, including hidden files, unique work and archived originals. This cannot be undone. Tenet checks for changes again and blocks registered copies, recognized live or source folders, Git checkouts, links and mounts. Close programs using the copy first. Locked files can interrupt deletion partway through.
+
+If you’re unsure whether the folder contains unique work, use the comparison below.
+
 Open **Projects → Storage** to see logical file sizes for Tenet project records, versions, backups, local documents and other local files. External project contents are excluded. Older copies left before registration appear as **Unregistered copy** when they have a Tenet archive. Updating the app leaves all existing files intact.
 
 1. Close any programs using the old copy. Choose **Check for duplicates** and verify the original project path. Enter it manually if Tenet has no record of it.

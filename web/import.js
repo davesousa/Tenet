@@ -1007,12 +1007,96 @@ async function projectStorage() {
                 i +
                 '">Check for duplicates</button>'
               : "") +
+            (row.orphan
+              ? '<p>No project record. If this import failed and you no longer need the copy, you can delete the entire folder.</p><button type="button" class="danger" data-discard="' +
+                i +
+                '">Delete failed import…</button>'
+              : "") +
             "</article>",
         )
         .join(""),
   );
   for (const button of dialog.querySelectorAll("[data-clean]")) {
     button.onclick = () => compareLegacy(rows[Number(button.dataset.clean)]);
+  }
+  for (const button of dialog.querySelectorAll("[data-discard]")) {
+    button.onclick = () => reviewDiscard(rows[Number(button.dataset.discard)]);
+  }
+}
+async function reviewDiscard(row) {
+  modal("Checking failed import", workBubble("Checking folder contents…"));
+  const form = dialog.querySelector("form");
+  const project = row.id;
+  try {
+    const preview = await api("discardPreview", { project });
+    if (!form.isConnected || !dialog.open) return;
+    modal(
+      "Delete failed import?",
+      "<p>Permanently delete " +
+        preview.count.toLocaleString() +
+        " files · " +
+        storageSize(preview.size) +
+        "</p><pre>" +
+        esc(preview.folder) +
+        '</pre><p class="warn">This deletes everything in this folder, including documents, hidden files, archives and any unique work. Tenet has no original path for this copy and cannot undo deletion.</p>' +
+        "<p>Check the path above. If unsure, go back and choose Check for duplicates instead.</p>" +
+        field(
+          "confirm",
+          "Type " + row.name + " to confirm",
+          "",
+          "input",
+          'autocomplete="off"',
+        ),
+      "Permanently delete folder",
+      async ({ confirm }) => {
+        if (confirm !== row.name) throw Error("Enter the exact folder name.");
+        modal(
+          "Deleting failed import",
+          workBubble("Rechecking and deleting " + esc(row.name) + "…") +
+            "<p>Large folders can take several minutes. Closing this window won’t cancel deletion.</p>",
+        );
+        const current = dialog.querySelector("form");
+        try {
+          const result = await api("discardApply", {
+            project,
+            confirm,
+            token: preview.token,
+          });
+          if (!current.isConnected || !dialog.open)
+            return toast("Deleted " + row.name);
+          modal(
+            "Failed import deleted",
+            "<p>Removed " +
+              result.count.toLocaleString() +
+              " files · " +
+              storageSize(result.size) +
+              "</p><pre>" +
+              esc(preview.folder) +
+              "</pre>" +
+              btn("storage", "Refresh storage", "refresh-cw"),
+          );
+        } catch (error) {
+          if (!current.isConnected || !dialog.open) return toast(error.message);
+          modal(
+            "Deletion stopped",
+            "<p>" +
+              esc(error.message) +
+              "</p>" +
+              btn("storage", "Refresh storage", "refresh-cw"),
+          );
+        }
+      },
+      btn("storage", "Back to storage", "arrow-left"),
+    );
+  } catch (error) {
+    if (form.isConnected && dialog.open)
+      modal(
+        "Cannot delete this copy",
+        "<p>" +
+          esc(error.message) +
+          "</p>" +
+          btn("storage", "Back to storage", "arrow-left"),
+      );
   }
 }
 function compareLegacy(row) {

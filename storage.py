@@ -1,4 +1,4 @@
-"""Account for Tenet storage and remove only reviewed, verified duplicate files."""
+"""Account for Tenet storage, verified duplicates and interrupted imports."""
 
 import hashlib
 import json
@@ -117,6 +117,7 @@ def report(root):
                 folder=str(folder) if owns else "",
                 source=s.get("source") or s.get("live") or "",
                 legacy=bool(owns and other and legacy(root, s)),
+                orphan=index is None,
             )
         )
     return sorted(
@@ -127,6 +128,96 @@ def report(root):
 def identity(path):
     st = path.stat()
     return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def discard_import(root, request):
+    """Called under the project lock. Only server-discovered orphans qualify."""
+    entries = inventory(root)
+    folder = next(
+        (
+            root / s["folder"]
+            for index, s in entries
+            if index is None and s["id"] == request["project"]
+        ),
+        None,
+    )
+    if not folder or folder.parent != root or folder.is_mount():
+        raise ValueError("Only unregistered import copies can be deleted.")
+    for _, state in entries:
+        for key in ("source", "live"):
+            if state.get(key):
+                path = Path(state[key]).resolve()
+                if path == folder or folder in path.parents or path in folder.parents:
+                    raise ValueError(
+                        "This folder overlaps a project source or live folder."
+                    )
+
+    digest = hashlib.sha256(str(folder).encode())
+    items = []
+    size = 0
+    dirs = []
+
+    def inspect(path):
+        nonlocal size
+        before = identity(path)
+        dirs.append((path, before))
+        with os.scandir(path) as scan:
+            children = sorted(scan, key=lambda e: (e.name == workflow.ARCHIVE, e.name))
+        for entry in children:
+            child = Path(entry.path)
+            if (
+                entry.name.lower() == ".git"
+                or entry.is_symlink()
+                or entry.is_junction()
+            ):
+                raise ValueError(
+                    "This copy contains Git data or links. Deletion blocked."
+                )
+            # Windows volume mount points are junctions, rejected above.
+            if entry.is_dir(follow_symlinks=False) and (
+                os.name == "nt" or not child.is_mount()
+            ):
+                inspect(child)
+            elif entry.is_file(follow_symlinks=False):
+                info = identity(child)
+                items.append((child, info))
+                size += info[2]
+            else:
+                raise ValueError(
+                    "This copy contains a mount or special file. Deletion blocked."
+                )
+        if before != identity(path):
+            raise ValueError("Folder changed while scanning. Review it again.")
+
+    inspect(folder)
+    for path, info in dirs + items:
+        digest.update(json.dumps([str(path), info]).encode())
+    token = digest.hexdigest()
+    if request["action"] == "discardPreview":
+        return dict(token=token, folder=str(folder), count=len(items), size=size)
+    if (
+        request["action"] != "discardApply"
+        or request.get("confirm") != folder.name
+        or request.get("token") != token
+    ):
+        raise ValueError("Folder name or contents changed. Review the copy again.")
+    # Never recursively remove an unchecked tree. New files must survive a race.
+    removed = 0
+    try:
+        for path, info in items:
+            if not workflow.allowed(path) or identity(path) != info:
+                raise OSError("File changed")
+            path.unlink()
+            removed += 1
+        for path, info in reversed(dirs):
+            if not workflow.allowed(path) or identity(path)[:2] != info[:2]:
+                raise OSError("Directory changed")
+            path.rmdir()
+    except OSError as error:
+        raise ValueError(
+            f"Deletion stopped after {removed} files. Check for changed or locked files in {folder}."
+        ) from error
+    return dict(count=removed, size=size)
 
 
 def matching(file, original):

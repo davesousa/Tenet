@@ -406,6 +406,47 @@ class WorkflowTests(unittest.TestCase):
             )
         self.assertTrue((folder / "main.py").exists())
 
+    def test_discard_only_confirmed_unchanged_orphan(self):
+        folder = server.ROOT / "partial"
+        (folder / workflow.ARCHIVE / "originals").mkdir(parents=True)
+        item = folder / ".hidden"
+        item.write_bytes(b"old")
+        row = server.api(dict(action="storage"))[0]
+        self.assertTrue(row["orphan"])
+        preview = dict(action="discardPreview", project=row["id"])
+        result = server.api(preview)
+        apply = dict(preview, action="discardApply", token=result["token"])
+        with self.assertRaises(ValueError):
+            server.api(apply)
+        apply["confirm"] = folder.name
+        item.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            server.api(apply)
+        self.assertTrue(item.exists())
+        apply["token"] = server.api(preview)["token"]
+        self.assertEqual(server.api(apply), dict(size=7, count=1))
+        self.assertFalse(folder.exists())
+        self.assertTrue((self.src / "main.py").exists())
+
+    def test_discard_rejects_git_and_new_registration(self):
+        folder = server.ROOT / "partial"
+        (folder / workflow.ARCHIVE / "originals").mkdir(parents=True)
+        row = server.api(dict(action="storage"))[0]
+        preview = dict(action="discardPreview", project=row["id"])
+        token = server.api(preview)["token"]
+        (folder / ".git").mkdir()
+        with self.assertRaisesRegex(ValueError, "Git"):
+            server.api(preview)
+        (folder / ".git").rmdir()
+        index = server.ROOT / ".state" / "existing.json"
+        index.parent.mkdir(exist_ok=True)
+        index.write_text('{"id":"existing","folder":"partial"}')
+        with self.assertRaisesRegex(ValueError, "unregistered"):
+            server.api(
+                dict(preview, action="discardApply", token=token, confirm="partial")
+            )
+        self.assertTrue(folder.exists())
+
     def test_import_keeps_people_and_optional_helpers_out_of_team(self):
         source = (
             "Owner | Sam decides goals.\nAgent handles work.\nUse a Scout when helpful."
