@@ -155,7 +155,7 @@ async function activateStack(row, draftRequest = null, clarification = "") {
   };
   const current = activeStack().id === row.id;
 
-  const review = async (edits, questions = []) => {
+  const review = async (edits, questions = [], parts = 1) => {
     const preview = await api("stackPreview", { ...op, edits });
     if (s.id !== op.id || s.rev !== op.rev)
       throw Error("Project changed. Review again.");
@@ -168,7 +168,9 @@ async function activateStack(row, draftRequest = null, clarification = "") {
         (draftRequest ? roleDiff(stackTeam(), draftRequest.team) : "") +
         "<p>" +
         (edits
-          ? "AI reviewed the tracked documents."
+          ? parts > 1
+            ? "Review complete · All " + parts + " parts combined below."
+            : "AI reviewed the tracked documents."
           : "Local check only. Prose and rules were not rewritten.") +
         " Running chats need to reread the files.</p>" +
         issues.map((t) => '<p class="warn">' + esc(t) + "</p>").join("") +
@@ -205,7 +207,11 @@ async function activateStack(row, draftRequest = null, clarification = "") {
             : "Activate and save files",
       async (data) => {
         if (blocked) return activateStack(row, draftRequest, data.feedback);
-        const request = { ...op, edits, preview: preview.changes };
+        const request = {
+          ...op,
+          edits,
+          preview: preview.digest || preview.changes,
+        };
         if (!draftRequest) return changeStack(request);
         if (!editing || !sameTeamData(editing.team, request.team))
           throw Error("Team changed. Review again.");
@@ -225,7 +231,7 @@ async function activateStack(row, draftRequest = null, clarification = "") {
       esc(row.name) +
       ". Review the exact edits before anything is saved.</p>" +
       (s.codex
-        ? "<p>AI review sends these documents and the selected team to your Codex account.</p><details><summary>Documents in scope</summary><pre>" +
+        ? "<p>AI review sends these documents and the selected team to your Codex account. Large projects use multiple requests. You review all changes together.</p><details><summary>Documents in scope</summary><pre>" +
           esc(Object.keys(s.docs).join("\n")) +
           "</pre></details>"
         : "<p>Codex unavailable. Local mode updates generated files and known process owners only.</p>"),
@@ -245,7 +251,11 @@ async function activateStack(row, draftRequest = null, clarification = "") {
         async (state) => {
           try {
             if (state.state === "failed") throw Error(state.message);
-            await review(state.result.edits, state.result.unresolved);
+            await review(
+              state.result.edits,
+              state.result.unresolved,
+              state.result.parts,
+            );
           } catch (e) {
             modal(
               "Could not align documents",

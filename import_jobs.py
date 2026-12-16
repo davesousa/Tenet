@@ -14,7 +14,7 @@ def busy():
         return bool(_running)
 
 
-def handle(root, body, atomic, prepare):
+def handle(root, body, atomic, prepare, *, report_progress=False):
     token = body.get("job", "")
     if not re.fullmatch(r"[a-f0-9-]{36}", token):
         raise ValueError("Invalid import reference.")
@@ -23,9 +23,13 @@ def handle(root, body, atomic, prepare):
     def write(data):
         atomic(path, json.dumps(data, ensure_ascii=False))
 
+    def progress(message):
+        with _lock:
+            write({**state, "progress": message})
+
     def run():
         try:
-            result = prepare()
+            result = prepare(progress) if report_progress else prepare()
             status = dict(state="ready", result=result)
         except ValueError as e:
             status = dict(state="failed", message=str(e))

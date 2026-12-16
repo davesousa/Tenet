@@ -398,7 +398,7 @@ async function trackJob(box, request, action, done) {
       state = launch
         ? await api(action, request)
         : await api("importStatus", { job: request.job });
-      text.textContent = original;
+      text.textContent = state.progress || original;
       launch = false;
     } catch (e) {
       if (!box.isConnected || !dialog.open) return;

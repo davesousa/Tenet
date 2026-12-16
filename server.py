@@ -898,19 +898,25 @@ def api(b):
                                 ROOT,
                                 {**b, "action": "startImport"},
                                 atomic,
-                                lambda: alignment.prepare(
+                                lambda progress: alignment.prepare(
                                     s,
                                     updated,
                                     managed,
                                     ask=ask,
                                     feedback=b.get("feedback", ""),
+                                    progress=progress,
                                 ),
+                                report_progress=True,
                             )
                         updated, refs = alignment.prepare(
                             s, updated, managed, b.get("edits", [])
                         )
                     updates = {**project_updates(s, updated), **refs}
                     changes = diffs(s["docs"], {**s["docs"], **updates})
+                    # Large diffs can exceed the request limit if echoed back on approval.
+                    digest = hashlib.sha256(
+                        json.dumps(changes, sort_keys=True).encode()
+                    ).hexdigest()
                     if action == "stackPreview":
                         warnings = (
                             stacks.warnings(
@@ -924,7 +930,10 @@ def api(b):
                             if changes
                             else []
                         )
-                        return dict(changes=changes, warnings=warnings)
+                        result = dict(changes=changes, warnings=warnings)
+                        if changes:
+                            result["digest"] = digest
+                        return result
                     if (
                         b["op"] == "activate"
                         or "preview" in b
@@ -932,7 +941,7 @@ def api(b):
                         or b.get("edits")
                     ):
                         check(
-                            b.get("preview") == changes,
+                            b.get("preview") in (changes, digest),
                             "Review the updated team changes before saving.",
                         )
                 check(action == "stack", "Invalid preview operation.")
